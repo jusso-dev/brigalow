@@ -290,7 +290,7 @@ pub async fn create_project(
     if !p.allows(Action::ManageProject) {
         return Err(WebError(StatusCode::FORBIDDEN));
     }
-    if input.name.is_empty() || input.name.chars().count() > 200 {
+    if !brigalow_core::valid_label(&input.name, 200) {
         return Err(WebError(StatusCode::BAD_REQUEST));
     }
     let id = state
@@ -557,7 +557,7 @@ pub async fn project_form(
     if !credential.principal.allows(Action::ManageProject) {
         return Err(WebError(StatusCode::FORBIDDEN));
     }
-    if input.name.is_empty() || input.name.chars().count() > 200 {
+    if !brigalow_core::valid_label(&input.name, 200) {
         return Err(WebError(StatusCode::BAD_REQUEST));
     }
     let id = state

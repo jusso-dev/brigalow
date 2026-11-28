@@ -15,8 +15,7 @@ pub struct ReleaseWindow {
 }
 impl ReleaseWindow {
     pub fn valid(&self) -> bool {
-        !self.name.is_empty()
-            && self.name.chars().count() <= 200
+        crate::valid_label(&self.name, 200)
             && self.starts_at >= 0
             && self.ends_at > self.starts_at
             && self.ends_at - self.starts_at <= 86400 * 7
@@ -51,5 +50,10 @@ mod tests {
         assert!(!w.available(37800));
         assert!(!w.available(37860));
         assert!(!w.available(35999));
+        for name in ["", "nul\0", "line\nbreak", "rtl\u{202e}"] {
+            let mut bad = w.clone();
+            bad.name = name.into();
+            assert!(!bad.valid(), "{name:?} accepted");
+        }
     }
 }

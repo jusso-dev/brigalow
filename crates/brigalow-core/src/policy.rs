@@ -140,13 +140,12 @@ pub struct Submission {
 }
 impl Submission {
     pub fn valid(&self) -> bool {
-        !self.artifact_name.is_empty()
-            && self.artifact_name.chars().count() <= 200
+        crate::valid_label(&self.artifact_name, 200)
             && self.metadata.len() <= 16
             && self
                 .metadata
                 .iter()
-                .all(|(k, v)| k.len() <= 100 && v.len() <= 1024)
+                .all(|(k, v)| crate::valid_label(k, 100) && v.len() <= 1024 && !v.contains('\0'))
     }
 }
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
@@ -315,6 +314,31 @@ mod tests {
                 .claims
                 .insert(PROVIDER_CLAIM.into(), provider.into());
             assert_eq!(policy.authorise(&key, &principal, false), Ok(()));
+        }
+    }
+    #[test]
+    fn submissions_refuse_unsafe_names_and_metadata() {
+        let submission = |name: &str, key: &str, value: &str| Submission {
+            request_id: Uuid::nil(),
+            policy: Uuid::nil(),
+            digest_alg: DigestAlgorithm::Sha256,
+            digest: [0; 32],
+            artifact_name: name.into(),
+            format: Format::Raw,
+            metadata: [(key.to_string(), value.to_string())].into(),
+        };
+        assert!(submission("app.bin", "build", "line one\nline two").valid());
+        for (name, key, value) in [
+            ("evil\u{202e}nib.exe", "build", "1"),
+            ("app\0.bin", "build", "1"),
+            ("app.bin", "", "1"),
+            ("app.bin", "bu\nild", "1"),
+            ("app.bin", "build", "nul\0value"),
+        ] {
+            assert!(
+                !submission(name, key, value).valid(),
+                "{name:?} {key:?} {value:?}"
+            );
         }
     }
 }

@@ -1,0 +1,5 @@
+# Keep packaged charts to templates and values.
+.DS_Store
+*.swp
+*.bak
+*.tmp

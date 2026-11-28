@@ -656,6 +656,10 @@ async fn at_az_01_artifact_signing_rotating_chain_verified_fail_closed() {
     }
     pending.abort();
     let _ = pending.await;
+    // Aborting the handler does not stop the blocking backend call: it keeps polling until the
+    // backend's operation_timeout (4 s). A stray poll can consume the one-shot `revoke` control
+    // below and invalidate the token cache, so later assertions wait for it to finish.
+    let abandoned_polls_done = tokio::time::Instant::now() + std::time::Duration::from_secs(6);
     let deadline = std::time::Instant::now() + std::time::Duration::from_secs(10);
     let accepted = loop {
         if let Some(entry) = find_audit(&f, org, abandoned, "request.remote_accepted").await {
@@ -682,6 +686,14 @@ async fn at_az_01_artifact_signing_rotating_chain_verified_fail_closed() {
 
     // Token expiry: server-side revocation fails the in-flight request (no retry); the cache is
     // dropped and the next request succeeds with a fresh token.
+    tokio::time::sleep_until(abandoned_polls_done).await;
+    let polls = mock.count("sign", "GET");
+    tokio::time::sleep(std::time::Duration::from_millis(500)).await;
+    assert_eq!(
+        mock.count("sign", "GET"),
+        polls,
+        "abandoned operation still polling"
+    );
     mock.set("revoke", "1");
     let posts = mock.count("sign", "POST");
     assert_eq!(sign!("raw").1 .0, 502);

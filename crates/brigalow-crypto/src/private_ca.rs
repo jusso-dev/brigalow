@@ -42,7 +42,7 @@ impl Profile {
         if !self.oid.starts_with("1.3.6.1.4.1.")
             || parts.len() < 8
             || parts[6].parse::<u32>().map_or(true, |n| n == 0)
-            || self.oid.parse::<der::asn1::ObjectIdentifier>().is_err()
+            || crate::canonical_oid(&self.oid).is_err()
             || self.id.is_nil()
             || self.subject.is_empty()
             || self.subject.len() > 1024
@@ -170,7 +170,7 @@ impl<'a> Issuer<'a> {
             .to_extension(&subject, &[])
             .map_err(|_| Error::Certificate)?,
             Extension {
-                extn_id: profile.oid.parse().map_err(|_| Error::Certificate)?,
+                extn_id: crate::canonical_oid(&profile.oid)?,
                 critical: false,
                 extn_value: OctetString::new(
                     Utf8StringRef::new(&profile.id.to_string())

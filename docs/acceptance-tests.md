@@ -59,7 +59,7 @@ well as connection failure; only HTTP 200 passes.
 ## Approvals and release windows
 
 - **AT-APR-01 k-of-n, deny wins.** Policy needs 2 of 3. One approve: still pending. Second approve: signed. New request: one approve then one deny: rejected, no signature.
-- **AT-APR-02 Exclusions.** The requester and key custodians cannot approve (403 from API, button absent in UI, and rejected in core if called directly).
+- **AT-APR-02 Exclusions.** The requester and key custodians cannot approve (403 from API, button absent in UI, and rejected in core if called directly). A requester who is a listed approver, leaving fewer eligible approvers than required, is rejected at submission (`approval_quorum_unreachable`) instead of waiting for expiry.
 - **AT-APR-03 Expiry.** Request with 2-minute expiry (test override) and no decisions moves to `expired`; a late approval is rejected.
 - **AT-REL-01 Window.** Offline key with a window 10:00-10:30: signing at 10:31 is rejected; inside the window succeeds.
 - **AT-REL-02 Cap.** Window with cap 5: 20 concurrent sign requests yield exactly 5 signatures and 15 rejections.
@@ -110,7 +110,7 @@ well as connection failure; only HTTP 200 passes.
 
 ## Phase 3 automation
 
-The crypto custody suite independently verifies detached CMS from both software and SoftHSM keys with OpenSSL. `tests/timestamps.rs` obtains generated-key OpenSSL RFC 3161 replies and rejects nonce/imprint/signature/trust/time attacks. Server integration drives `brig sign` as a real process over a loopback HTTPS proxy into axum, captures request bodies to prove digest-only transport, and verifies raw/CMS/timestamp files with OpenSSL. It exercises purpose binding at creation and after direct policy tampering, unknown IDs and replay, CSRF and cross-tenant routes, verified workload claim rejection with named audit reason, and required TSA failure with no persisted or returned signature. Phase completion still requires local and hosted gates.
+The crypto custody suite independently verifies detached CMS from both software and SoftHSM keys with OpenSSL. `crates/brigalow-crypto/tests/timestamps.rs` obtains generated-key OpenSSL RFC 3161 replies and rejects nonce/imprint/signature/trust/time attacks. Server integration drives `brig sign` as a real process over a loopback HTTPS proxy into axum, captures request bodies to prove digest-only transport, and verifies raw/CMS/timestamp files with OpenSSL. It exercises purpose binding at creation and after direct policy tampering, unknown IDs and replay, CSRF and cross-tenant routes, verified workload claim rejection with named audit reason, and required TSA failure with no persisted or returned signature. Phase completion still requires local and hosted gates.
 
 ## Phase 4 automation
 
@@ -141,7 +141,7 @@ AT-AUD-03 is covered by `crates/brigalow-server/src/publish.rs` unit tests (priv
 
 ## Phase 9 automation
 
-AT-PUB-01 runs `tests/support/csc.rs` through the Linux tools acceptance suite. The real router/Postgres registers an operator-scoped remote reference, creates policy and signs a locally hashed artifact through generated-key CSC list/info/authorize/signHash endpoints. OpenSSL independently verifies output. Tests reject production mode, non-loopback origin, wrong certificate pin, foreign organisation/project references, policy denial, expired or denied authorisation, wrong/multiple signatures, redirects and oversized replies. Duplicate registration must not disable the original key. Failure outputs are absent in HTTP and persistence; disabled keys and policy denial cause no remote call. Captured public observations prove digest-only payloads. The runtime network blocks external egress; all credentials/keys are generated. Local and hosted gates are required before phase closure.
+AT-PUB-01 runs `crates/brigalow-server/tests/support/csc.rs` through the Linux tools acceptance suite. The real router/Postgres registers an operator-scoped remote reference, creates policy and signs a locally hashed artifact through generated-key CSC list/info/authorize/signHash endpoints. OpenSSL independently verifies output. Tests reject production mode, non-loopback origin, wrong certificate pin, foreign organisation/project references, policy denial, expired or denied authorisation, wrong/multiple signatures, redirects and oversized replies. Duplicate registration must not disable the original key. Failure outputs are absent in HTTP and persistence; disabled keys and policy denial cause no remote call. Captured public observations prove digest-only payloads. The runtime network blocks external egress; all credentials/keys are generated. Local and hosted gates are required before phase closure.
 
 ## Azure Artifact Signing automation
 

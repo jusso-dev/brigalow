@@ -38,7 +38,20 @@ class Wrapper(unittest.TestCase):
         with self.assertRaises(ValueError):
             action.NoRedirect().redirect_request(None)
         with self.assertRaises(ValueError):
-            action.sign({"BRIGALOW_INPUT_ORG":str(uuid.uuid4()), "ACTIONS_ID_TOKEN_REQUEST_URL":"http://localhost/token"})
+            action.sign({"BRIGALOW_INPUT_ORG":str(uuid.uuid4()), "ACTIONS_ID_TOKEN_REQUEST_URL":"http://localhost/token",
+                         "ACTIONS_ID_TOKEN_REQUEST_TOKEN":"generated"})
+
+    def test_missing_id_token_permission_is_reported_before_any_request(self):
+        base = {"BRIGALOW_INPUT_ORG": str(uuid.uuid4()), "ACTIONS_ID_TOKEN_REQUEST_URL": "https://oidc.example/token",
+                "ACTIONS_ID_TOKEN_REQUEST_TOKEN": secrets.token_urlsafe(16)}
+        for missing in action.OIDC_VARIABLES:
+            env = dict(base)
+            del env[missing]
+            with patch.object(action.urllib.request, "build_opener") as opener, patch.object(action.subprocess, "run") as run:
+                with self.assertRaises(action.MissingIdTokenPermission):
+                    action.sign(env)
+            opener.assert_not_called()
+            run.assert_not_called()
 
 if __name__ == "__main__":
     unittest.main()

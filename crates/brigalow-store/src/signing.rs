@@ -130,11 +130,20 @@ impl Tenant {
             let now = Self::now(&mut tx).await?;
             if request.failure.is_none() {
                 if let Some(rule) = &policy.approval {
-                    request.approval = Some(
-                        brigalow_core::approvals::Approval::new(rule.clone(), p.actor.clone(), now)
+                    if rule.reachable_for(&p.actor) {
+                        request.approval = Some(
+                            brigalow_core::approvals::Approval::new(
+                                rule.clone(),
+                                p.actor.clone(),
+                                now,
+                            )
                             .map_err(|_| Error::Invalid)?,
-                    );
-                    request.state = RequestState::AwaitingApproval;
+                        );
+                        request.state = RequestState::AwaitingApproval;
+                    } else {
+                        // Rejected and audited now rather than left pending until expiry.
+                        request.failure = Some("approval_quorum_unreachable".into());
+                    }
                 } else if !policy.gates.is_empty() {
                     request.state = RequestState::Gating;
                 } else if self.claim_window(&mut tx, &mut request, now).await? {

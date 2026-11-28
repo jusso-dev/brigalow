@@ -13,3 +13,12 @@ dist/
 
 # Azure parameter files with real values stay local.
 deploy/azure/*.bicepparam
+
+# macOS and editor noise.
+.DS_Store
+*.swp
+
+# Generated certificate material never belongs in the repository.
+*.crt
+*.csr
+*.der

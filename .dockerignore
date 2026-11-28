@@ -7,3 +7,7 @@ fuzz/artifacts
 fuzz/coverage
 dist
 **/__pycache__
+docs
+plans
+.github
+**/.DS_Store

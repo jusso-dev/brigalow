@@ -5,7 +5,7 @@ use crate::{
 use askama::Template;
 use axum::{
     extract::{Path, Query, Request, State},
-    http::{header, HeaderMap, StatusCode},
+    http::{header, HeaderMap, HeaderValue, StatusCode},
     middleware::Next,
     response::{Html, IntoResponse, Redirect, Response},
     Form, Json,
@@ -79,11 +79,27 @@ pub async fn security(request: Request, next: Next) -> Response {
     let mut response = next.run(request).await;
     let h = response.headers_mut();
     h.insert("content-security-policy","default-src 'none'; connect-src 'self'; style-src 'self'; font-src 'self'; script-src 'self'; form-action 'self'; frame-ancestors 'none'; base-uri 'none'".parse().unwrap());
-    h.insert("x-content-type-options", "nosniff".parse().unwrap());
-    h.insert("referrer-policy", "no-referrer".parse().unwrap());
-    h.insert(header::CACHE_CONTROL, "no-store".parse().unwrap());
+    for (name, value) in EXTRA_SECURITY_HEADERS {
+        h.insert(name, HeaderValue::from_static(value));
+    }
     response
 }
+/// Defence in depth behind the TLS proxy, on every response including 404/405. Sessions use
+/// `__Host-` Secure cookies and `public_url` must be HTTPS, so HSTS never narrows a supported
+/// deployment. `X-Frame-Options` backs up `frame-ancestors` for older browsers.
+const EXTRA_SECURITY_HEADERS: [(&str, &str); 8] = [
+    ("x-content-type-options", "nosniff"),
+    ("referrer-policy", "no-referrer"),
+    ("cache-control", "no-store"),
+    ("strict-transport-security", "max-age=31536000"),
+    ("x-frame-options", "DENY"),
+    ("cross-origin-opener-policy", "same-origin"),
+    ("cross-origin-resource-policy", "same-origin"),
+    (
+        "permissions-policy",
+        "camera=(), microphone=(), geolocation=(), payment=(), usb=()",
+    ),
+];
 fn cookie(headers: &HeaderMap, name: &str) -> Option<String> {
     let values: Vec<_> = headers
         .get_all(header::COOKIE)
@@ -581,4 +597,44 @@ pub async fn project_page(
         .render()
         .map_err(|_| WebError(StatusCode::INTERNAL_SERVER_ERROR))?,
     ))
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use axum::{body::Body, middleware, routing::get, Router};
+    use tower::ServiceExt;
+
+    #[tokio::test]
+    async fn security_headers_cover_matched_missing_and_wrong_method_routes() {
+        let app = Router::new()
+            .route("/ok", get(|| async { "ok" }))
+            .layer(middleware::from_fn(security));
+        for (method, path, status) in [
+            ("GET", "/ok", StatusCode::OK),
+            ("GET", "/missing", StatusCode::NOT_FOUND),
+            ("POST", "/ok", StatusCode::METHOD_NOT_ALLOWED),
+        ] {
+            let response = app
+                .clone()
+                .oneshot(
+                    Request::builder()
+                        .method(method)
+                        .uri(path)
+                        .body(Body::empty())
+                        .unwrap(),
+                )
+                .await
+                .unwrap();
+            assert_eq!(response.status(), status, "{method} {path}");
+            let h = response.headers();
+            assert!(h["content-security-policy"]
+                .to_str()
+                .unwrap()
+                .contains("frame-ancestors 'none'"));
+            for (name, value) in EXTRA_SECURITY_HEADERS {
+                assert_eq!(h[name], value, "{name} on {method} {path}");
+            }
+        }
+    }
 }

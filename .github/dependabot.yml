@@ -1,0 +1,36 @@
+# Update proposals only. Every change still passes the full CI and audit gates
+# before a human merges it; nothing here merges automatically.
+version: 2
+updates:
+  - package-ecosystem: github-actions
+    directory: /
+    schedule:
+      interval: weekly
+    groups:
+      actions:
+        patterns: ["*"]
+
+  - package-ecosystem: cargo
+    directories: [/, /fuzz]
+    schedule:
+      interval: weekly
+    open-pull-requests-limit: 5
+    groups:
+      cargo-patch-minor:
+        update-types: [patch, minor]
+
+  - package-ecosystem: docker
+    directories: [/, /deploy/dev]
+    schedule:
+      interval: weekly
+    groups:
+      images:
+        patterns: ["*"]
+
+  - package-ecosystem: docker-compose
+    directories: [/deploy/dev, /deploy/production]
+    schedule:
+      interval: weekly
+    groups:
+      compose-images:
+        patterns: ["*"]

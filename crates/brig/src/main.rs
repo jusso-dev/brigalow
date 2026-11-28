@@ -3,7 +3,14 @@ use brigalow_core::audit::{Entry, ExpectedHead, Verifier};
 use std::ffi::OsString;
 use std::io::{BufRead, BufReader, Read};
 
-const USAGE: &str = "usage: brig audit verify <export.jsonl> [--checkpoint <checkpoint.json> --public-key <trusted.der> [--expected-head <org>:<seq>:<entry-hash>]]";
+const USAGE: &str = "usage: brig audit verify <export.jsonl> [--checkpoint <checkpoint.json> --public-key <trusted.der> [--expected-head <org>:<seq>:<entry-hash>]]
+       brig sign --server <https-url> --org <uuid> --project <uuid> --policy <uuid|name> --output <path> [options] <artifact>
+       brig --version
+Run `brig sign --help` for signing options.";
+
+fn is_help(arg: &OsString) -> bool {
+    arg == "--help" || arg == "-h" || arg == "help"
+}
 
 struct Options {
     export: OsString,
@@ -105,7 +112,16 @@ fn verify(
 #[tokio::main]
 async fn main() -> std::process::ExitCode {
     let args: Vec<_> = std::env::args_os().skip(1).collect();
+    // Help is a successful request: print to stdout and exit 0.
+    if args.len() == 1 && is_help(&args[0]) {
+        println!("{USAGE}");
+        return std::process::ExitCode::SUCCESS;
+    }
     if args.first().is_some_and(|arg| arg == "sign") {
+        if args.len() == 2 && is_help(&args[1]) {
+            println!("{}", sign::USAGE);
+            return std::process::ExitCode::SUCCESS;
+        }
         return match sign::run(&args[1..]).await {
             Ok(()) => std::process::ExitCode::SUCCESS,
             Err(error) => {

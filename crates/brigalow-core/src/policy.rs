@@ -64,12 +64,7 @@ impl Policy {
                 .collect::<std::collections::BTreeSet<_>>()
                 .len()
                 == self.gates.len()
-            && !self.name.is_empty()
-            && self.name.len() <= 64
-            && self
-                .name
-                .bytes()
-                .all(|b| b.is_ascii_lowercase() || b.is_ascii_digit() || b == b'-')
+            && valid_policy_name(&self.name)
             && !self.algorithms.is_empty()
             && self.algorithms.len() <= 3
             && self.claims.len() <= 16
@@ -125,6 +120,14 @@ impl Policy {
         }
         Ok(())
     }
+}
+/// Policy names are 1-64 lowercase ASCII letters, digits or hyphens.
+pub fn valid_policy_name(name: &str) -> bool {
+    !name.is_empty()
+        && name.len() <= 64
+        && name
+            .bytes()
+            .all(|b| b.is_ascii_lowercase() || b.is_ascii_digit() || b == b'-')
 }
 #[derive(Debug, Clone, Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
@@ -314,6 +317,23 @@ mod tests {
                 .claims
                 .insert(PROVIDER_CLAIM.into(), provider.into());
             assert_eq!(policy.authorise(&key, &principal, false), Ok(()));
+        }
+    }
+    #[test]
+    fn policy_names_are_short_lowercase_slugs() {
+        assert!(valid_policy_name("release-2"));
+        assert!(valid_policy_name(&"a".repeat(64)));
+        for bad in [
+            "",
+            "Release",
+            "a b",
+            "a\0",
+            "a/b",
+            "%00",
+            "é",
+            &"a".repeat(65),
+        ] {
+            assert!(!valid_policy_name(bad), "{bad:?} accepted");
         }
     }
     #[test]

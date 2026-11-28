@@ -17,10 +17,13 @@ seed("audit", "entry", json.dumps([dict(seq=1, org_id=str(uuid.uuid4()), at=1, a
 with tempfile.TemporaryDirectory(prefix="brigalow-fuzz-") as temporary:
     d = pathlib.Path(temporary)
     result = subprocess.run(["openssl", "req", "-x509", "-newkey", "ec", "-pkeyopt", "ec_paramgen_curve:P-256", "-nodes", "-keyout", str(d/"key"), "-out", str(d/"certificate"), "-outform", "DER", "-days", "1", "-subj", "/CN=Ephemeral fuzz seed"], capture_output=True)
-    assert result.returncode == 0, "cannot generate public certificate seed"
+    if result.returncode != 0:
+        raise SystemExit("cannot generate public certificate seed")
     seed("certificates", "certificate", (d/"certificate").read_bytes())
-seconds = int(os.environ.get("BRIGALOW_FUZZ_SECONDS", "15"))
-assert 1 <= seconds <= 300
+raw_seconds = os.environ.get("BRIGALOW_FUZZ_SECONDS", "15")
+if not raw_seconds.isdigit() or not 1 <= int(raw_seconds) <= 300:
+    raise SystemExit("BRIGALOW_FUZZ_SECONDS must be an integer from 1 to 300")
+seconds = int(raw_seconds)
 fuzz_env = os.environ.copy()
 nightly_cargo = subprocess.check_output(["rustup", "which", "--toolchain", "nightly", "cargo"], text=True).strip()
 nightly_rustc = subprocess.check_output(["rustup", "which", "--toolchain", "nightly", "rustc"], text=True).strip()

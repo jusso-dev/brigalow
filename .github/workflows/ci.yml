@@ -48,6 +48,23 @@ jobs:
       - name: Compose acceptance tests
         run: scripts/e2e.sh --context default
 
+  msrv:
+    # Cargo.toml declares rust-version; prove the workspace still builds on it.
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: Declared minimum toolchain
+        run: |
+          msrv=$(sed -n 's/^rust-version = "\(.*\)"$/\1/p' Cargo.toml)
+          test -n "$msrv"
+          rustup toolchain install "$msrv" --profile minimal
+          echo "MSRV=$msrv" >> "$GITHUB_ENV"
+      - name: Check all targets and features
+        run: cargo "+$MSRV" check --locked --workspace --all-targets --all-features
+
   secrets:
     runs-on: ubuntu-latest
     steps:

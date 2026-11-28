@@ -4,7 +4,7 @@ The development server authenticates humans/workloads and signs digests using la
 
 ## Automated acceptance run
 
-Install current stable Rust with rustfmt/clippy, Python 3, OpenSSL and Docker Compose. Select a local Docker context explicitly:
+Install current stable Rust with rustfmt/clippy (CI also checks the workspace on the `rust-version` declared in `Cargo.toml`), Python 3, OpenSSL and Docker Compose. Select a local Docker context explicitly:
 
 ```sh
 scripts/e2e.sh --context orbstack

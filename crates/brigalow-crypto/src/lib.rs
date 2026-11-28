@@ -78,6 +78,28 @@ pub trait KeyBackend: Send + Sync {
         rotating::Attempt::failed(None, Error::Unavailable)
     }
 }
+/// Parse an operator-supplied dotted OID, accepting only its canonical spelling.
+///
+/// The `const-oid` parser used by `der` 0.7 does unchecked `u32` arithmetic: an arc above
+/// `u32::MAX` panics in debug builds and silently wraps in release builds, so a certificate
+/// would carry a different OID than the one configured. Every arc is therefore bounds-checked
+/// here first, and leading zeros (two spellings of one OID) are refused.
+pub fn canonical_oid(text: &str) -> Result<der::asn1::ObjectIdentifier> {
+    if text.is_empty() || text.len() > 128 {
+        return Err(Error::Certificate);
+    }
+    for arc in text.split('.') {
+        let canonical = arc == "0" || (!arc.starts_with('0') && !arc.is_empty());
+        if !canonical || !arc.bytes().all(|b| b.is_ascii_digit()) || arc.parse::<u32>().is_err() {
+            return Err(Error::Certificate);
+        }
+    }
+    let oid: der::asn1::ObjectIdentifier = text.parse().map_err(|_| Error::Certificate)?;
+    if oid.to_string() != text {
+        return Err(Error::Certificate);
+    }
+    Ok(oid)
+}
 pub fn check_digest(digest: &[u8]) -> Result<()> {
     if digest.len() != 32 {
         Err(Error::Algorithm)
@@ -113,4 +135,57 @@ pub(crate) fn digest_info(digest: &[u8]) -> Result<Vec<u8>> {
     }
     .to_der()
     .map_err(|_| Error::Algorithm)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn canonical_oid_accepts_exact_spellings_only() {
+        for good in [
+            "1.3.6.1.4.1.32473.1",
+            "1.3.6.1.4.1.311.97.1.0",
+            "2.16.840.1.101.3.4.2.1",
+        ] {
+            assert_eq!(canonical_oid(good).unwrap().to_string(), good);
+        }
+        for bad in [
+            "",
+            ".",
+            "1",
+            "1..2",
+            "1.3.6.",
+            ".1.3.6",
+            "1.3.6.1.4.1.032473.1",
+            "1.3.6.1.4.1.32473.01",
+            "1.3.6.1.4.1.+1",
+            "1.3.6.1.4.1.-1",
+            "1.3.6.1.4.1. 1",
+            "1.3.6.1.4.1.x",
+            // Would overflow const-oid's unchecked u32 arc arithmetic.
+            "1.3.6.1.4.1.32473.4294967296",
+            "1.3.6.1.4.1.32473.99999999999999999999999",
+        ] {
+            assert!(canonical_oid(bad).is_err(), "{bad:?} accepted");
+        }
+        assert!(canonical_oid(&format!("1.3.{}", "1.".repeat(70))).is_err());
+    }
+
+    #[test]
+    fn private_ca_profile_refuses_overflowing_and_non_canonical_oids() {
+        let profile = |oid: &str| private_ca::Profile {
+            id: Uuid::from_u128(1),
+            oid: oid.into(),
+            subject: "CN=Test".into(),
+        };
+        assert!(profile("1.3.6.1.4.1.32473.1").validate().is_ok());
+        for bad in [
+            "1.3.6.1.4.1.32473.4294967296",
+            "1.3.6.1.4.1.032473.1",
+            "1.3.6.1.4.1.32473.01",
+        ] {
+            assert!(profile(bad).validate().is_err(), "{bad:?} accepted");
+        }
+    }
 }

@@ -176,11 +176,20 @@ fn parse(args: &[OsString]) -> Result<Args, &'static str> {
         _ => return Err("format must be raw or cms"),
     };
     let output = PathBuf::from(required("--output")?);
+    // The final create_new needs an existing directory; check now rather than after signing.
+    let parent = match output.parent() {
+        Some(parent) if !parent.as_os_str().is_empty() => parent,
+        _ => Path::new("."),
+    };
+    if !parent.is_dir() {
+        return Err("output directory does not exist");
+    }
     if output_paths(&output).iter().any(|path| path.exists()) {
         return Err("output already exists (existing files are never overwritten)");
     }
     let artifact = file.ok_or("artifact required")?;
-    if !artifact.is_file() {
+    // Open (not just stat) so an unreadable artifact fails before any network call.
+    if !artifact.is_file() || std::fs::File::open(&artifact).is_err() {
         return Err("cannot read artifact");
     }
     Ok(Args {
@@ -447,6 +456,34 @@ mod tests {
         let mut bad = args.clone();
         *bad.last_mut().unwrap() = dir.path().join("missing").to_str().unwrap().into();
         assert!(parse(&bad.iter().map(OsString::from).collect::<Vec<_>>()).is_err());
+        let mut bad = args.clone();
+        let output = bad.iter().position(|a| a == "--output").unwrap() + 1;
+        bad[output] = dir
+            .path()
+            .join("missing-dir/artifact.sig")
+            .to_str()
+            .unwrap()
+            .into();
+        assert_eq!(
+            parse(&bad.iter().map(OsString::from).collect::<Vec<_>>()).unwrap_err(),
+            "output directory does not exist"
+        );
+        #[cfg(unix)]
+        {
+            use std::os::unix::fs::PermissionsExt;
+            let unreadable = dir.path().join("unreadable.bin");
+            std::fs::write(&unreadable, b"generated").unwrap();
+            std::fs::set_permissions(&unreadable, std::fs::Permissions::from_mode(0o000)).unwrap();
+            // Root can still open it, so only assert when the permission bit is effective.
+            if std::fs::File::open(&unreadable).is_err() {
+                let mut bad = args.clone();
+                *bad.last_mut().unwrap() = unreadable.to_str().unwrap().into();
+                assert_eq!(
+                    parse(&bad.iter().map(OsString::from).collect::<Vec<_>>()).unwrap_err(),
+                    "cannot read artifact"
+                );
+            }
+        }
         let mut bad = args.clone();
         bad[1] = "http://signer.test".into();
         assert!(parse(&bad.iter().map(OsString::from).collect::<Vec<_>>()).is_err());

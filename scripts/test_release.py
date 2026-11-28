@@ -173,6 +173,15 @@ class Lab(Fixture):
         (dist/ARCHIVE).write_bytes(b"tampered payload")
         self.assert_rejected(dist, mode="lab")
 
+    def test_missing_binary_rejected_without_partial_output_even_when_optimised(self):
+        (self.binaries/"brig").unlink()
+        result = subprocess.run([sys.executable, "-O", str(SCRIPTS/"package_release.py"), "--binaries", str(self.binaries),
+                                 "--output", str(self.root/"dist")], capture_output=True, text=True)
+        self.assertNotEqual(result.returncode, 0)
+        self.assertIn("missing Linux release artifact: brig", result.stderr)
+        self.assertNotIn("Traceback", result.stderr)
+        self.assertFalse((self.root/"dist").exists())
+
     def test_mode_is_explicit(self):
         result = subprocess.run(VERIFY + [str(self.root), "--public-key", str(self.public)], capture_output=True)
         self.assertNotEqual(result.returncode, 0)

@@ -176,6 +176,9 @@ fn parse(args: &[OsString]) -> Result<Args, &'static str> {
         _ => return Err("format must be raw or cms"),
     };
     let output = PathBuf::from(required("--output")?);
+    if output.as_os_str().is_empty() || output.file_name().is_none() {
+        return Err("--output must name a file");
+    }
     // The final create_new needs an existing directory; check now rather than after signing.
     let parent = match output.parent() {
         Some(parent) if !parent.as_os_str().is_empty() => parent,
@@ -468,6 +471,14 @@ mod tests {
             parse(&bad.iter().map(OsString::from).collect::<Vec<_>>()).unwrap_err(),
             "output directory does not exist"
         );
+        for empty in ["", "..", "/"] {
+            bad[output] = empty.into();
+            assert_eq!(
+                parse(&bad.iter().map(OsString::from).collect::<Vec<_>>()).unwrap_err(),
+                "--output must name a file",
+                "{empty:?}"
+            );
+        }
         #[cfg(unix)]
         {
             use std::os::unix::fs::PermissionsExt;

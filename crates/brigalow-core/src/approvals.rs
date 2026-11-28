@@ -26,6 +26,11 @@ impl Rule {
                 .all(|s| !s.is_empty() && s.len() <= 2048)
             && self.approvers.iter().collect::<BTreeSet<_>>().len() == self.approvers.len()
     }
+    /// Requesters can never approve their own request, so a rule that lists the requester
+    /// needs `required` approvals from the remaining approvers.
+    pub fn reachable_for(&self, requester: &str) -> bool {
+        self.approvers.iter().filter(|a| *a != requester).count() >= usize::from(self.required)
+    }
 }
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "snake_case")]
@@ -56,7 +61,7 @@ pub enum Error {
 }
 impl Approval {
     pub fn new(rule: Rule, requester: String, now: i64) -> Result<Self, Error> {
-        if !rule.valid() {
+        if !rule.valid() || !rule.reachable_for(&requester) {
             return Err(Error::Invalid);
         }
         let expires_at = now
@@ -176,5 +181,23 @@ mod tests {
         );
         assert_eq!(a.status(220), Status::Expired);
         assert_eq!(a.decide(&bob, Decision::Approve, 220), Err(Error::Closed));
+    }
+    #[test]
+    fn quorum_that_needs_the_requester_is_refused_up_front() {
+        let rule = |approvers: &[&str], required| Rule {
+            approvers: approvers.iter().map(|a| a.to_string()).collect(),
+            required,
+            ttl_seconds: 120,
+        };
+        // a cannot approve their own request, so 2-of-[a,b] could only ever expire.
+        assert!(!rule(&["a", "b"], 2).reachable_for("a"));
+        assert_eq!(
+            Approval::new(rule(&["a", "b"], 2), "a".into(), 100).unwrap_err(),
+            Error::Invalid
+        );
+        assert!(rule(&["a", "b"], 1).reachable_for("a"));
+        assert!(rule(&["a", "b", "c"], 2).reachable_for("a"));
+        assert!(rule(&["a", "b"], 2).reachable_for("ci"));
+        assert!(Approval::new(rule(&["a", "b", "c"], 2), "a".into(), 100).is_ok());
     }
 }

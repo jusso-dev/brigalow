@@ -73,7 +73,46 @@ pub struct IdentityConfig {
 pub struct AuthError;
 struct CachedKeys {
     expires: Instant,
-    value: serde_json::Value,
+    /// `None` records a failed fetch, so an unreachable IdP is not refetched per request.
+    value: Option<serde_json::Value>,
+}
+const JWKS_TTL: Duration = Duration::from_secs(60);
+const JWKS_FAILURE_TTL: Duration = Duration::from_secs(5);
+/// Per-authority JWKS cache. Each authority has its own lock held across its fetch, so
+/// concurrent verifications share one fetch (single flight) while a slow or unreachable IdP
+/// never delays another authority or tenant. The map lock is only held to find the slot.
+type JwksSlot = Arc<Mutex<Option<CachedKeys>>>;
+#[derive(Default)]
+struct JwksCache {
+    slots: Mutex<HashMap<(Uuid, String), JwksSlot>>,
+}
+impl JwksCache {
+    async fn get<F, Fut>(
+        &self,
+        key: (Uuid, String),
+        fetch: F,
+    ) -> Result<serde_json::Value, AuthError>
+    where
+        F: FnOnce() -> Fut,
+        Fut: std::future::Future<Output = Result<serde_json::Value, AuthError>>,
+    {
+        let slot = self.slots.lock().await.entry(key).or_default().clone();
+        let mut slot = slot.lock().await;
+        if let Some(entry) = slot.as_ref().filter(|e| e.expires > Instant::now()) {
+            return entry.value.clone().ok_or(AuthError);
+        }
+        let result = fetch().await;
+        *slot = Some(CachedKeys {
+            expires: Instant::now()
+                + if result.is_ok() {
+                    JWKS_TTL
+                } else {
+                    JWKS_FAILURE_TTL
+                },
+            value: result.as_ref().ok().cloned(),
+        });
+        result
+    }
 }
 /// Pending-login bounds. Rows live in Postgres and are shared by every instance using the
 /// same database; there is no process-local pending state or in-memory fallback.
@@ -86,7 +125,7 @@ pub const PENDING_LIMITS: brigalow_store::login::LoginLimits = brigalow_store::l
 pub struct Identity {
     pub config: IdentityConfig,
     http: reqwest::Client,
-    keys: Mutex<HashMap<(Uuid, String), CachedKeys>>,
+    keys: JwksCache,
     login_keys: Option<Arc<login_keys::LoginKeys>>,
     pending_limits: brigalow_store::login::LoginLimits,
 }
@@ -202,7 +241,7 @@ impl Identity {
         Ok(Arc::new(Self {
             config,
             http: builder.build().map_err(|_| AuthError)?,
-            keys: Mutex::new(HashMap::new()),
+            keys: JwksCache::default(),
             login_keys,
             pending_limits,
         }))
@@ -238,36 +277,26 @@ impl Identity {
     }
     async fn jwks(&self, a: &Authority) -> Result<serde_json::Value, AuthError> {
         // Fixed issuer set bounds cache cardinality. Unknown kid does not bypass the TTL.
-        let mut cache = self.keys.lock().await;
-        let key = (a.org_id, a.name.clone());
-        if let Some(entry) = cache.get(&key) {
-            if entry.expires > Instant::now() {
-                return Ok(entry.value.clone());
-            }
-        }
-        let value = Self::json_response(
-            self.http
-                .get(&a.jwks_url)
-                .send()
-                .await
-                .map_err(|_| AuthError)?,
-        )
-        .await?;
-        let keys = value
-            .get("keys")
-            .and_then(|v| v.as_array())
-            .ok_or(AuthError)?;
-        if keys.is_empty() || keys.len() > 32 {
-            return Err(AuthError);
-        }
-        cache.insert(
-            key,
-            CachedKeys {
-                expires: Instant::now() + Duration::from_secs(60),
-                value: value.clone(),
-            },
-        );
-        Ok(value)
+        self.keys
+            .get((a.org_id, a.name.clone()), || async {
+                let value = Self::json_response(
+                    self.http
+                        .get(&a.jwks_url)
+                        .send()
+                        .await
+                        .map_err(|_| AuthError)?,
+                )
+                .await?;
+                let keys = value
+                    .get("keys")
+                    .and_then(|v| v.as_array())
+                    .ok_or(AuthError)?;
+                if keys.is_empty() || keys.len() > 32 {
+                    return Err(AuthError);
+                }
+                Ok(value)
+            })
+            .await
     }
     pub(crate) async fn verified(
         &self,
@@ -402,5 +431,61 @@ mod tests {
     fn authority_names_fit_the_pending_login_column() {
         assert!(Identity::new(config("a".repeat(128)), Mode::Lab, None).is_ok());
         assert!(Identity::new(config("a".repeat(129)), Mode::Lab, None).is_err());
+    }
+
+    fn jwks_key(name: &str) -> (Uuid, String) {
+        (Uuid::nil(), name.into())
+    }
+
+    #[tokio::test]
+    async fn slow_jwks_fetch_does_not_block_other_authorities() {
+        let cache = Arc::new(JwksCache::default());
+        let stalled = cache.clone();
+        let hung =
+            tokio::spawn(async move { stalled.get(jwks_key("slow"), std::future::pending).await });
+        tokio::task::yield_now().await;
+        let other = tokio::time::timeout(
+            Duration::from_secs(2),
+            cache.get(jwks_key("fast"), || async {
+                Ok(serde_json::json!({"keys": [1]}))
+            }),
+        )
+        .await
+        .expect("another authority waited for a stalled fetch");
+        assert!(other.is_ok());
+        hung.abort();
+    }
+
+    #[tokio::test]
+    async fn jwks_success_and_failure_are_cached_per_authority() {
+        use std::sync::atomic::{AtomicUsize, Ordering};
+        let cache = JwksCache::default();
+        let calls = AtomicUsize::new(0);
+        let fetch = |ok: bool| {
+            calls.fetch_add(1, Ordering::SeqCst);
+            async move {
+                if ok {
+                    Ok(serde_json::json!({"keys": [1]}))
+                } else {
+                    Err(AuthError)
+                }
+            }
+        };
+        assert!(cache.get(jwks_key("a"), || fetch(true)).await.is_ok());
+        assert!(cache.get(jwks_key("a"), || fetch(true)).await.is_ok());
+        assert_eq!(calls.load(Ordering::SeqCst), 1);
+        // An unreachable IdP is not refetched on every request inside the failure TTL...
+        assert!(cache.get(jwks_key("b"), || fetch(false)).await.is_err());
+        assert!(cache.get(jwks_key("b"), || fetch(true)).await.is_err());
+        assert_eq!(calls.load(Ordering::SeqCst), 2);
+        // ...and recovers once it lapses.
+        cache.slots.lock().await[&jwks_key("b")]
+            .lock()
+            .await
+            .as_mut()
+            .unwrap()
+            .expires = Instant::now();
+        assert!(cache.get(jwks_key("b"), || fetch(true)).await.is_ok());
+        assert_eq!(calls.load(Ordering::SeqCst), 3);
     }
 }

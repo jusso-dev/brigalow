@@ -54,6 +54,11 @@ def clean_commit(source):
 def package(binaries, output, trust="lab", source=None):
     source = pathlib.Path(source or pathlib.Path(__file__).resolve().parents[1])
     revision = clean_commit(source) if trust == "operator" else None
+    # Check inputs before creating anything, so a rejected run leaves no partial output.
+    # Explicit raises, not assert: `python -O` would strip an assert.
+    for file in FILES:
+        if not (binaries/file).is_file():
+            raise Rejected(f"missing Linux release artifact: {file}")
     output.mkdir(parents=True, exist_ok=False)
     metadata = json.loads(subprocess.check_output(["cargo", "metadata", "--locked", "--format-version", "1"], cwd=source))
     components = []
@@ -65,8 +70,6 @@ def package(binaries, output, trust="lab", source=None):
         components.append(component)
     sbom = dict(bomFormat="CycloneDX", specVersion="1.6", version=1, components=components)
     write_new(output/SBOM, (json.dumps(sbom, sort_keys=True, indent=2)+"\n").encode())
-    for file in FILES:
-        assert (binaries/file).is_file(), f"missing Linux release artifact: {file}"
     with tarfile.open(output/ARCHIVE, "x:gz") as archive:
         for file in FILES:
             archive.add(binaries/file, arcname=file)

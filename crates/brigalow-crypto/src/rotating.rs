@@ -67,11 +67,8 @@ impl Expectation {
         {
             return Err(Error::Certificate);
         }
-        let oid: ObjectIdentifier = profile_eku.parse().map_err(|_| Error::Certificate)?;
-        // Reject non-canonical spellings such as leading zeros.
-        if oid.to_string() != profile_eku {
-            return Err(Error::Certificate);
-        }
+        // Bounded arcs and canonical spelling only (no leading zeros, no overflow).
+        let oid: ObjectIdentifier = crate::canonical_oid(profile_eku)?;
         Ok(Self {
             anchor,
             profile_eku: oid,
@@ -258,6 +255,8 @@ mod tests {
             "1.3.6.1.4.1.311.97.01",
             "1.3.6.1.4.1.311.97.1..2",
             "1.3.6.1.4.1.311.97.1.x",
+            "1.3.6.1.4.1.311.97.4294967296",
+            "1.3.6.1.4.1.311.97.99999999999999999999",
         ] {
             assert!(Expectation::new(vec![0x30, 0], eku).is_err());
         }

@@ -12,7 +12,18 @@ class NoRedirect(urllib.request.HTTPRedirectHandler):
         raise ValueError("redirect refused")
 
 
+class MissingIdTokenPermission(Exception):
+    """The job cannot mint an OIDC token, so no signing request was made."""
+
+
+OIDC_VARIABLES = ("ACTIONS_ID_TOKEN_REQUEST_URL", "ACTIONS_ID_TOKEN_REQUEST_TOKEN")
+
+
 def sign(env):
+    # GitHub only sets these when the job grants `id-token: write`. Name the
+    # variables, never their values.
+    if any(not env.get(name) for name in OIDC_VARIABLES):
+        raise MissingIdTokenPermission
     org = str(uuid.UUID(env["BRIGALOW_INPUT_ORG"]))
     parts = urllib.parse.urlsplit(env["ACTIONS_ID_TOKEN_REQUEST_URL"])
     if parts.scheme != "https" or not parts.hostname or parts.username or parts.password or parts.fragment:
@@ -46,5 +57,8 @@ def sign(env):
 if __name__ == "__main__":
     try:
         sign(os.environ)
+    except MissingIdTokenPermission:
+        raise SystemExit("Brigalow OIDC signing not attempted: grant `permissions: id-token: write` "
+                         "to this job (ACTIONS_ID_TOKEN_REQUEST_URL/TOKEN are unset)") from None
     except Exception:
         raise SystemExit("Brigalow OIDC signing failed; inspect request status before retrying") from None

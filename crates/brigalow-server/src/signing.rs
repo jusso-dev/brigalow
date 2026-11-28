@@ -104,6 +104,12 @@ pub async fn lookup_policy(
     Path((org, project, name)): Path<(Uuid, Uuid, String)>,
     headers: HeaderMap,
 ) -> Result<Json<Policy>> {
+    // An impossible name cannot exist; never send it to Postgres (a NUL there was a 500).
+    // Still authenticate so every unknown policy produces the same response.
+    if !brigalow_core::policy::valid_policy_name(&name) {
+        authenticate(&state, &headers, org, None, false).await?;
+        return Err(WebError(StatusCode::NOT_FOUND));
+    }
     let policy = state.store.tenant(org).policy_named(project, &name).await?;
     let scope = policy.as_ref().map(|p| Scope {
         project,

@@ -6,7 +6,6 @@ use der::{
     asn1::{BitString, OctetString, Utf8StringRef},
     Decode, Encode,
 };
-use ed25519_dalek::pkcs8::DecodePublicKey as _;
 use rsa::pkcs8::DecodePublicKey;
 use serde::{Deserialize, Serialize};
 use sha2::{Digest, Sha256};

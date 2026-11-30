@@ -1,12 +1,11 @@
 //! In-memory test-only keys. No persistence, export, production load or release purpose.
 use crate::*;
-use ed25519_dalek::pkcs8::EncodePublicKey as _;
+use ed25519_dalek::Signer as _;
 use p256::{
     ecdsa::{signature::hazmat::PrehashSigner, Signature, SigningKey},
     elliptic_curve::Generate,
 };
 use rsa::{pkcs8::EncodePublicKey as _, PrivateKey};
-use signature::Signer;
 use std::{collections::HashMap, sync::Mutex};
 enum Material {
     Rsa(Box<PrivateKey>),
@@ -47,7 +46,6 @@ impl KeyBackend for Software {
         if purpose != Purpose::Test {
             return Err(Error::LabOnly);
         }
-        let mut rng = rand::rngs::OsRng;
         let material = match algorithm {
             Algorithm::Rsa3072 => Material::Rsa(Box::new(
                 PrivateKey::new(&mut getrandom::SysRng, 3072).map_err(|_| Error::Backend)?,
@@ -55,7 +53,9 @@ impl KeyBackend for Software {
             Algorithm::P256 => {
                 Material::Ec(SigningKey::try_generate().map_err(|_| Error::Backend)?)
             }
-            Algorithm::Ed25519 => Material::Ed(ed25519_dalek::SigningKey::generate(&mut rng)),
+            Algorithm::Ed25519 => Material::Ed(ed25519_dalek::SigningKey::generate(
+                &mut getrandom::rand_core::UnwrapErr(getrandom::SysRng),
+            )),
         };
         let key = Key {
             id: Uuid::new_v4(),

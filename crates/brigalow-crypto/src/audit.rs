@@ -1,6 +1,5 @@
 use crate::{Error, Key, KeyBackend, Result};
 use brigalow_core::audit::{Checkpoint, SignedCheckpoint};
-use ed25519_dalek::pkcs8::DecodePublicKey as _;
 use rsa::pkcs8::DecodePublicKey;
 use rsa::signature::Verifier;
 /// Vetted signature verification, shared by checkpoint and CSR consumers.

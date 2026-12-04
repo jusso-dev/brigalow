@@ -34,7 +34,7 @@ uuid.workspace = true
 sha2 = "0.10"
 hmac = "0.12"
 base64 = "0.22"
-rand = "0.8"
+rand = "0.10"
 subtle = "2"
 reqwest = { version = "0.12", default-features = false, features = ["rustls-tls", "json", "stream"] }
 jsonwebtoken = { version = "11.1", default-features = false, features = ["aws_lc_rs"] }

@@ -13,7 +13,7 @@ workspace = true
 [dependencies]
 clap = { version = "4", features = ["derive"] }
 der = { version = "0.7", features = ["pem"] }
-x509-cert = "0.2.5"
+x509-cert = "0.3.1"
 time = {version="0.3",features=["formatting"]}
 brigalow-crypto = { path = "../brigalow-crypto" }
 brigalow-core = { path = "../brigalow-core" }

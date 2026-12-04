@@ -29,7 +29,7 @@ ed25519-dalek = {version="3",features=["alloc","rand_core","pkcs8"]}
 getrandom = {version="0.4",features=["sys_rng"]}
 der = {version="0.7",features=["alloc","derive","oid","pem"]}
 spki = {version="0.7",features=["alloc","pem"]}
-x509-cert = "0.2.5"
+x509-cert = "0.3.1"
 webpki = {package="rustls-webpki",version="0.103",features=["ring"]}
 rustls-pki-types = "1"
 uuid.workspace = true

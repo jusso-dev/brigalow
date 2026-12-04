@@ -21,7 +21,7 @@ toml = "0.8"
 sha2 = "0.10"
 rsa = "0.10"
 der = "0.7"
-x509-cert = "0.2"
+x509-cert = "0.3"
 zeroize = "1"
 [dev-dependencies]
 cryptoki = "0.12.1"

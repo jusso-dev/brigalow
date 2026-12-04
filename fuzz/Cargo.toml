@@ -14,7 +14,7 @@ brigalow-crypto = { path = "../crates/brigalow-crypto" }
 serde_json = "1"
 der = "0.7"
 cms = "0.2.3"
-x509-cert = "0.2.5"
+x509-cert = "0.3.1"
 [[bin]]
 name = "requests"
 path = "fuzz_targets/requests.rs"

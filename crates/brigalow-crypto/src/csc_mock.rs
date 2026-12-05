@@ -125,8 +125,8 @@ impl CscMock {
             }
             let public = x509_cert::Certificate::from_der(&binding.certificate)
                 .map_err(|_| Error::Certificate)?
-                .tbs_certificate
-                .subject_public_key_info
+                .tbs_certificate()
+                .subject_public_key_info()
                 .to_der()
                 .map_err(|_| Error::Certificate)?;
             if crate::private_ca::validate_public_key(&public)? != Algorithm::Rsa3072 {

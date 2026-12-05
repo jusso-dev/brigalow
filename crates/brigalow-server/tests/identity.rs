@@ -74,9 +74,11 @@ fn runtime_options() -> PgConnectOptions {
         .password(&read_test_secret("BRIGALOW_TEST_APP_PASSWORD_FILE"))
 }
 fn login_material() -> [u8; 32] {
-    use rand::RngCore;
+    use rand::TryRng;
     let mut key = [0u8; 32];
-    rand::rngs::OsRng.fill_bytes(&mut key);
+    rand::rngs::SysRng
+        .try_fill_bytes(&mut key)
+        .expect("OS RNG unavailable");
     key
 }
 async fn fixture() -> Fixture {

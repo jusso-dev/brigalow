@@ -133,23 +133,22 @@ fn exercise(backend: &dyn KeyBackend) {
         .unwrap();
     let cert = Certificate::from_der(&chain[0]).unwrap();
     assert_eq!(
-        cert.tbs_certificate
-            .validity
+        cert.tbs_certificate()
+            .validity()
             .not_after
             .to_unix_duration()
             .as_secs()
             - cert
-                .tbs_certificate
-                .validity
+                .tbs_certificate()
+                .validity()
                 .not_before
                 .to_unix_duration()
                 .as_secs(),
         72 * 3600
     );
     let extension = cert
-        .tbs_certificate
-        .extensions
-        .as_ref()
+        .tbs_certificate()
+        .extensions()
         .unwrap()
         .iter()
         .find(|e| e.extn_id.to_string() == profile.oid)

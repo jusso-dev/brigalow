@@ -38,22 +38,22 @@ pub fn validate_chain(
     }
     let leaf = Certificate::from_der(&chain[0]).map_err(|_| Error::Certificate)?;
     if leaf
-        .tbs_certificate
-        .get::<x509_cert::ext::pkix::BasicConstraints>()
+        .tbs_certificate()
+        .get_extension::<x509_cert::ext::pkix::BasicConstraints>()
         .map_err(|_| Error::Certificate)?
         .is_some_and(|(_, constraints)| constraints.ca)
     {
         return Err(Error::Certificate);
     }
-    let validity = &leaf.tbs_certificate.validity;
+    let validity = leaf.tbs_certificate().validity();
     if at < validity.not_before.to_unix_duration().as_secs()
         || at > validity.not_after.to_unix_duration().as_secs()
     {
         return Err(Error::Certificate);
     }
     let (_, eku) = leaf
-        .tbs_certificate
-        .get::<x509_cert::ext::pkix::ExtendedKeyUsage>()
+        .tbs_certificate()
+        .get_extension::<x509_cert::ext::pkix::ExtendedKeyUsage>()
         .map_err(|_| Error::Certificate)?
         .ok_or(Error::Certificate)?;
     if !eku
@@ -63,8 +63,8 @@ pub fn validate_chain(
         return Err(Error::Certificate);
     }
     if let Some((_, usage)) = leaf
-        .tbs_certificate
-        .get::<x509_cert::ext::pkix::KeyUsage>()
+        .tbs_certificate()
+        .get_extension::<x509_cert::ext::pkix::KeyUsage>()
         .map_err(|_| Error::Certificate)?
     {
         if !usage.digital_signature() {
@@ -72,8 +72,8 @@ pub fn validate_chain(
         }
     }
     if leaf
-        .tbs_certificate
-        .subject_public_key_info
+        .tbs_certificate()
+        .subject_public_key_info()
         .to_der()
         .map_err(|_| Error::Certificate)?
         != public_key

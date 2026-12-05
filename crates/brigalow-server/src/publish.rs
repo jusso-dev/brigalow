@@ -207,8 +207,14 @@ mod imp {
             let Staged { name, file, hasher } = staged;
             let file = file.into_inner().map_err(|_| Error::Io)?;
             file.sync_all().map_err(|_| Error::Io)?;
-            self.digests
-                .insert(name, format!("{:x}", hasher.finalize()));
+            self.digests.insert(
+                name,
+                hasher
+                    .finalize()
+                    .iter()
+                    .map(|b| format!("{b:02x}"))
+                    .collect(),
+            );
             Ok(())
         }
 
@@ -419,7 +425,10 @@ mod tests {
         use sha2::Digest;
         assert_eq!(
             digests["a.txt"],
-            format!("{:x}", sha2::Sha256::digest(b"first"))
+            sha2::Sha256::digest(b"first")
+                .iter()
+                .map(|b| format!("{b:02x}"))
+                .collect::<String>()
         );
         assert!(leftovers(temp.path()).is_empty());
     }

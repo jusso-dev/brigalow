@@ -448,9 +448,9 @@ fn attribute(
             let cert = x509_cert::Certificate::from_der(&remote.key.chain[0])
                 .map_err(|_| CKR_DEVICE_ERROR)?;
             match kind {
-                CKA_SUBJECT => cert.tbs_certificate.subject.to_der(),
-                CKA_ISSUER => cert.tbs_certificate.issuer.to_der(),
-                _ => cert.tbs_certificate.serial_number.to_der(),
+                CKA_SUBJECT => cert.tbs_certificate().subject().to_der(),
+                CKA_ISSUER => cert.tbs_certificate().issuer().to_der(),
+                _ => cert.tbs_certificate().serial_number().to_der(),
             }
             .map_err(|_| CKR_DEVICE_ERROR)
         }

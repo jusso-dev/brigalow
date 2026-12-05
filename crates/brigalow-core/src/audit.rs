@@ -100,7 +100,10 @@ impl Entry {
     }
 
     fn hash(&self) -> Result<String, AuditError> {
-        Ok(format!("{:x}", Sha256::digest(self.canonical_bytes()?)))
+        Ok(Sha256::digest(self.canonical_bytes()?)
+            .iter()
+            .map(|b| format!("{b:02x}"))
+            .collect())
     }
 }
 

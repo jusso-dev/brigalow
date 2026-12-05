@@ -103,8 +103,8 @@ pub fn verify(
     }
     let cert = Certificate::from_der(signer_der).map_err(error)?;
     let (critical, eku) = cert
-        .tbs_certificate
-        .get::<ExtendedKeyUsage>()
+        .tbs_certificate()
+        .get_extension::<ExtendedKeyUsage>()
         .map_err(error)?
         .ok_or(Error::Certificate)?;
     if !critical || eku.0 != vec![oid("1.3.6.1.5.5.7.3.8")] {
@@ -113,8 +113,8 @@ pub fn verify(
     let signer = data.signer_infos.0.get(0).ok_or(Error::Certificate)?;
     if signer.sid
         != SignerIdentifier::IssuerAndSerialNumber(::cms::cert::IssuerAndSerialNumber {
-            issuer: cert.tbs_certificate.issuer,
-            serial_number: cert.tbs_certificate.serial_number,
+            issuer: cert.tbs_certificate().issuer().clone(),
+            serial_number: cert.tbs_certificate().serial_number().clone(),
         })
         || signer.digest_alg.oid != sha256_algorithm().oid
     {

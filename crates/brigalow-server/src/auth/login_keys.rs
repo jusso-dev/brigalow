@@ -156,10 +156,12 @@ impl LoginKeys {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use rand::RngCore;
+    use rand::TryRng;
     fn material() -> [u8; 32] {
         let mut key = [0u8; 32];
-        rand::rngs::OsRng.fill_bytes(&mut key);
+        rand::rngs::SysRng
+            .try_fill_bytes(&mut key)
+            .expect("OS RNG unavailable");
         key
     }
     #[test]

@@ -64,8 +64,8 @@ pub fn detached(
     let leaf = Certificate::from_der(chain.first().ok_or(Error::Certificate)?)
         .map_err(|_| Error::Certificate)?;
     if leaf
-        .tbs_certificate
-        .subject_public_key_info
+        .tbs_certificate()
+        .subject_public_key_info()
         .to_der()
         .map_err(|_| Error::Certificate)?
         != backend.public_key(key)?
@@ -89,8 +89,8 @@ pub fn assemble(
     let signer = SignerInfo {
         version: CmsVersion::V1,
         sid: SignerIdentifier::IssuerAndSerialNumber(IssuerAndSerialNumber {
-            issuer: leaf.tbs_certificate.issuer,
-            serial_number: leaf.tbs_certificate.serial_number,
+            issuer: leaf.tbs_certificate().issuer().clone(),
+            serial_number: leaf.tbs_certificate().serial_number().clone(),
         }),
         digest_alg: sha256_algorithm(),
         signed_attrs: Some(attrs),

@@ -17,19 +17,19 @@ base64 = "0.22"
 url = "2"
 reqwest = { version = "0.12", default-features = false, features = ["rustls-tls", "stream", "blocking", "json"] }
 futures-util = "0.3"
-cms = "0.2.3"
-x509-tsp = "0.1"
-cmpv2 = "0.2"
+cms = "0.3.0-rc.2"
+x509-tsp = "0.2.0-rc.0"
+cmpv2 = "0.3.0-rc.0"
 brigalow-core = {path="../brigalow-core"}
 cryptoki = "0.12.1"
-sha2 = {version="0.10",features=["oid"]}
+sha2 = {version="0.11",features=["oid"]}
 rsa = {version="0.10",features=["pkcs1v15"]}
 p256 = {version="0.14",features=["ecdsa","pkcs8"]}
 ed25519-dalek = {version="3",features=["alloc","rand_core","pkcs8"]}
 getrandom = {version="0.4",features=["sys_rng"]}
-der = {version="0.7",features=["alloc","derive","oid","pem"]}
-spki = {version="0.7",features=["alloc","pem"]}
-x509-cert = "0.2.5"
+der = {version="0.8",features=["alloc","derive","oid","pem"]}
+spki = {version="0.8",features=["alloc","pem"]}
+x509-cert = {version="0.3.1",features=["builder"]}
 webpki = {package="rustls-webpki",version="0.103",features=["ring"]}
 rustls-pki-types = "1"
 uuid.workspace = true

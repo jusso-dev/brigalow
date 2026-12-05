@@ -1,7 +1,7 @@
 //! Informational approval notifications. Delivery never confers signing authority.
 use base64::{engine::general_purpose::STANDARD, Engine};
 use brigalow_core::policy::SignRequest;
-use hmac::{Hmac, Mac};
+use hmac::{Hmac, KeyInit, Mac};
 use serde::Deserialize;
 use sha2::Sha256;
 use std::{collections::BTreeMap, path::PathBuf, sync::Arc, time::Duration};

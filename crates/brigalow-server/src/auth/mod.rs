@@ -5,7 +5,7 @@ pub mod workload;
 use crate::config::Mode;
 use base64::{engine::general_purpose::URL_SAFE_NO_PAD, Engine};
 use brigalow_core::rbac::{Principal, Role, Scope};
-use rand::RngCore;
+use rand::TryRng;
 use serde::Deserialize;
 use sha2::{Digest, Sha256};
 use std::{
@@ -130,11 +130,16 @@ pub struct Identity {
     pending_limits: brigalow_store::login::LoginLimits,
 }
 pub fn hash(value: &str) -> String {
-    format!("{:x}", Sha256::digest(value.as_bytes()))
+    Sha256::digest(value.as_bytes())
+        .iter()
+        .map(|b| format!("{b:02x}"))
+        .collect()
 }
 pub fn random_secret() -> String {
     let mut value = [0u8; 32];
-    rand::rngs::OsRng.fill_bytes(&mut value);
+    rand::rngs::SysRng
+        .try_fill_bytes(&mut value)
+        .expect("OS RNG unavailable");
     URL_SAFE_NO_PAD.encode(value)
 }
 pub fn now() -> i64 {

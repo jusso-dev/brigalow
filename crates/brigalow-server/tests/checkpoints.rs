@@ -202,10 +202,10 @@ fn check_bundle(dir: &Path, expected: &SignedCheckpoint, public: &[u8]) {
     assert_eq!(marker["seq"], signed.checkpoint.seq);
     assert_eq!(marker["entry_hash"], signed.checkpoint.entry_hash);
     for name in [AUDIT, CHECKPOINT, BYTES, SIGNATURE] {
-        let digest = format!(
-            "{:x}",
-            sha2::Sha256::digest(std::fs::read(dir.join(name)).unwrap())
-        );
+        let digest: String = sha2::Sha256::digest(std::fs::read(dir.join(name)).unwrap())
+            .iter()
+            .map(|b| format!("{b:02x}"))
+            .collect();
         assert_eq!(marker["sha256"][name], digest, "{name}");
     }
     let mut names: Vec<_> = std::fs::read_dir(dir)

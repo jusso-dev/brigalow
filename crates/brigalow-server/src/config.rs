@@ -725,13 +725,15 @@ mod tests {
     #[cfg(unix)]
     fn login_key_ring_files_are_private_exact_and_redacted() {
         use base64::{engine::general_purpose::STANDARD, Engine};
-        use rand::RngCore;
+        use rand::TryRng;
         use std::os::unix::fs::{symlink, PermissionsExt};
         let dir = tempfile::tempdir().unwrap();
         let password = uuid::Uuid::new_v4().to_string();
         let write = |name: &str, bytes: usize, mode: u32| {
             let mut material = vec![0u8; bytes];
-            rand::rngs::OsRng.fill_bytes(&mut material);
+            rand::rngs::SysRng
+                .try_fill_bytes(&mut material)
+                .expect("OS RNG unavailable");
             let encoded = STANDARD.encode(&material);
             let path = dir.path().join(name);
             std::fs::write(&path, format!("{encoded}\n")).unwrap();

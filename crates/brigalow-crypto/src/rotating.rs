@@ -44,8 +44,8 @@ impl Expectation {
         let certificate = Certificate::from_der(&anchor).map_err(|_| Error::Certificate)?;
         // The pinned anchor must be a CA certificate, never a leaf.
         if !certificate
-            .tbs_certificate
-            .get::<BasicConstraints>()
+            .tbs_certificate()
+            .get_extension::<BasicConstraints>()
             .map_err(|_| Error::Certificate)?
             .is_some_and(|(_, constraints)| constraints.ca)
         {
@@ -108,8 +108,8 @@ impl Verified {
 
 fn is_ca(certificate: &Certificate) -> Result<bool> {
     Ok(certificate
-        .tbs_certificate
-        .get::<BasicConstraints>()
+        .tbs_certificate()
+        .get_extension::<BasicConstraints>()
         .map_err(|_| Error::Certificate)?
         .is_some_and(|(_, constraints)| constraints.ca))
 }
@@ -144,8 +144,8 @@ pub fn validate_certificates(
     }
     let (leaf_der, leaf) = leaf.ok_or(Error::Certificate)?;
     let public = leaf
-        .tbs_certificate
-        .subject_public_key_info
+        .tbs_certificate()
+        .subject_public_key_info()
         .to_der()
         .map_err(|_| Error::Certificate)?;
     if crate::private_ca::validate_public_key(&public)? != Algorithm::Rsa3072 {
@@ -178,8 +178,8 @@ pub fn validate_certificates(
     )
     .map_err(|_| Error::Certificate)?;
     let (_, eku) = leaf
-        .tbs_certificate
-        .get::<ExtendedKeyUsage>()
+        .tbs_certificate()
+        .get_extension::<ExtendedKeyUsage>()
         .map_err(|_| Error::Certificate)?
         .ok_or(Error::Certificate)?;
     if !eku.0.contains(&expectation.profile_eku) {

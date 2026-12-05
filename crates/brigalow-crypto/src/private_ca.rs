@@ -12,13 +12,14 @@ use sha2::{Digest, Sha256};
 use std::{str::FromStr, time::Duration};
 use uuid::Uuid;
 use x509_cert::{
+    builder::{profile::BuilderProfile, Builder, CertificateBuilder},
     crl::{CertificateList, RevokedCert, TbsCertList},
     ext::{
         pkix::{
             AuthorityKeyIdentifier, BasicConstraints, CrlNumber, ExtendedKeyUsage, KeyUsage,
             KeyUsages, SubjectKeyIdentifier,
         },
-        AsExtension, Extension,
+        Extension, ToExtension,
     },
     name::Name,
     serial_number::SerialNumber,
@@ -90,18 +91,18 @@ impl<'a> Issuer<'a> {
             return Err(Error::Certificate);
         }
         let certificate = Certificate::from_der(&chain[0]).map_err(|_| Error::Certificate)?;
-        let tbs = &certificate.tbs_certificate;
+        let tbs = certificate.tbs_certificate();
         if tbs
-            .subject_public_key_info
+            .subject_public_key_info()
             .to_der()
             .map_err(|_| Error::Certificate)?
             != backend.public_key(key)?
             || !tbs
-                .get::<BasicConstraints>()
+                .get_extension::<BasicConstraints>()
                 .map_err(|_| Error::Certificate)?
                 .is_some_and(|(_, c)| c.ca)
             || !tbs
-                .get::<KeyUsage>()
+                .get_extension::<KeyUsage>()
                 .map_err(|_| Error::Certificate)?
                 .is_some_and(|(_, k)| k.key_cert_sign() && k.crl_sign())
         {
@@ -118,8 +119,8 @@ impl<'a> Issuer<'a> {
     fn authority_id(&self) -> Result<AuthorityKeyIdentifier> {
         let id = self
             .certificate
-            .tbs_certificate
-            .get::<SubjectKeyIdentifier>()
+            .tbs_certificate()
+            .get_extension::<SubjectKeyIdentifier>()
             .map_err(|_| Error::Certificate)?
             .map(|(_, id)| id.0);
         Ok(AuthorityKeyIdentifier {
@@ -139,9 +140,9 @@ impl<'a> Issuer<'a> {
         profile.validate()?;
         validate_public_key(public_key)?;
         let expires = at.checked_add(LEAF_SECONDS).ok_or(Error::Certificate)?;
-        let issuer = &self.certificate.tbs_certificate;
-        if at < issuer.validity.not_before.to_unix_duration().as_secs()
-            || expires > issuer.validity.not_after.to_unix_duration().as_secs()
+        let issuer = self.certificate.tbs_certificate();
+        if at < issuer.validity().not_before.to_unix_duration().as_secs()
+            || expires > issuer.validity().not_after.to_unix_duration().as_secs()
         {
             return Err(Error::Certificate);
         }
@@ -180,30 +181,75 @@ impl<'a> Issuer<'a> {
                 .map_err(|_| Error::Certificate)?,
             },
         ];
-        let tbs = TbsCertificate {
-            version: Version::V3,
-            serial_number: SerialNumber::new(serial).map_err(|_| Error::Certificate)?,
-            signature: signature_algorithm(self.key.algorithm),
-            issuer: issuer.subject.clone(),
-            validity: Validity {
-                not_before: time(at)?,
-                not_after: time(expires)?,
+        struct LeafProfile {
+            issuer: Name,
+            subject: Name,
+            extensions: Vec<Extension>,
+        }
+        impl BuilderProfile for LeafProfile {
+            fn get_issuer(&self, _subject: &Name) -> Name {
+                self.issuer.clone()
+            }
+            fn get_subject(&self) -> Name {
+                self.subject.clone()
+            }
+            fn build_extensions(
+                &self,
+                _spk: spki::SubjectPublicKeyInfoRef<'_>,
+                _issuer_spk: spki::SubjectPublicKeyInfoRef<'_>,
+                _tbs: &TbsCertificate,
+            ) -> x509_cert::builder::Result<Vec<Extension>> {
+                Ok(self.extensions.clone())
+            }
+        }
+        #[derive(Clone)]
+        struct SpkiDer(Vec<u8>);
+        impl spki::EncodePublicKey for SpkiDer {
+            fn to_public_key_der(&self) -> spki::Result<der::Document> {
+                der::Document::try_from(self.0.as_slice()).map_err(spki::Error::from)
+            }
+        }
+        struct IssuerMeta {
+            public_key: Vec<u8>,
+            algorithm: Algorithm,
+        }
+        impl rsa::signature::Keypair for IssuerMeta {
+            type VerifyingKey = SpkiDer;
+            fn verifying_key(&self) -> Self::VerifyingKey {
+                SpkiDer(self.public_key.clone())
+            }
+        }
+        impl spki::DynSignatureAlgorithmIdentifier for IssuerMeta {
+            fn signature_algorithm_identifier(
+                &self,
+            ) -> spki::Result<spki::AlgorithmIdentifierOwned> {
+                Ok(signature_algorithm(self.algorithm))
+            }
+        }
+        let mut builder = CertificateBuilder::new(
+            LeafProfile {
+                issuer: issuer.subject().clone(),
+                subject,
+                extensions,
             },
-            subject,
-            subject_public_key_info: spki::SubjectPublicKeyInfoOwned::from_der(public_key)
+            SerialNumber::new(serial).map_err(|_| Error::Certificate)?,
+            Validity::new(time(at)?, time(expires)?),
+            spki::SubjectPublicKeyInfoOwned::from_der(public_key)
                 .map_err(|_| Error::Certificate)?,
-            issuer_unique_id: None,
-            subject_unique_id: None,
-            extensions: Some(extensions),
+        )
+        .map_err(|_| Error::Certificate)?;
+        let meta = IssuerMeta {
+            public_key: self.backend.public_key(self.key)?,
+            algorithm: self.key.algorithm,
         };
-        let signature = self
-            .backend
-            .sign_message(self.key, &tbs.to_der().map_err(|_| Error::Certificate)?)?;
-        let certificate = Certificate {
-            tbs_certificate: tbs,
-            signature_algorithm: signature_algorithm(self.key.algorithm),
-            signature: BitString::from_bytes(&signature).map_err(|_| Error::Certificate)?,
-        };
+        let tbs_der = builder.finalize(&meta).map_err(|_| Error::Certificate)?;
+        let signature = self.backend.sign_message(self.key, &tbs_der)?;
+        let certificate = builder
+            .assemble(
+                BitString::from_bytes(&signature).map_err(|_| Error::Certificate)?,
+                &meta,
+            )
+            .map_err(|_| Error::Certificate)?;
         let mut chain = vec![certificate.to_der().map_err(|_| Error::Certificate)?];
         chain.extend(self.chain.clone());
         // Delegate full RFC 5280 path, constraints and signature validation to webpki.
@@ -221,14 +267,14 @@ impl<'a> Issuer<'a> {
         if revoked.len() > 100_000 || number == 0 || revoked.iter().any(|(_, t)| *t > at) {
             return Err(Error::Certificate);
         }
-        let validity = &self.certificate.tbs_certificate.validity;
+        let validity = self.certificate.tbs_certificate().validity();
         let next = at.checked_add(86400).ok_or(Error::Certificate)?;
         if at < validity.not_before.to_unix_duration().as_secs()
             || next > validity.not_after.to_unix_duration().as_secs()
         {
             return Err(Error::Certificate);
         }
-        let issuer = self.certificate.tbs_certificate.subject.clone();
+        let issuer = self.certificate.tbs_certificate().subject().clone();
         let extensions = vec![
             self.authority_id()?
                 .to_extension(&issuer, &[])
@@ -251,8 +297,9 @@ impl<'a> Issuer<'a> {
                         .iter()
                         .map(|(serial, revoked)| {
                             Ok(RevokedCert {
-                                serial_number: SerialNumber::new(serial)
-                                    .map_err(|_| Error::Certificate)?,
+                                serial_number:
+                                    SerialNumber::<x509_cert::certificate::Rfc5280>::new(serial)
+                                        .map_err(|_| Error::Certificate)?,
                                 revocation_date: time(*revoked)?,
                                 crl_entry_extensions: None,
                             })

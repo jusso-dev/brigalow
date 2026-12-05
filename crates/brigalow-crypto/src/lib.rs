@@ -80,10 +80,8 @@ pub trait KeyBackend: Send + Sync {
 }
 /// Parse an operator-supplied dotted OID, accepting only its canonical spelling.
 ///
-/// The `const-oid` parser used by `der` 0.7 does unchecked `u32` arithmetic: an arc above
-/// `u32::MAX` panics in debug builds and silently wraps in release builds, so a certificate
-/// would carry a different OID than the one configured. Every arc is therefore bounds-checked
-/// here first, and leading zeros (two spellings of one OID) are refused.
+/// Every arc is bounds-checked and leading zeros (two spellings of one OID) are refused as
+/// defence in depth so overflowing or non-canonical spellings cannot enter certificates.
 pub fn canonical_oid(text: &str) -> Result<der::asn1::ObjectIdentifier> {
     if text.is_empty() || text.len() > 128 {
         return Err(Error::Certificate);

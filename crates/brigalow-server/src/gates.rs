@@ -2,7 +2,7 @@
 use base64::{engine::general_purpose::STANDARD, Engine};
 use brigalow_core::{gates::Result as Outcome, policy::SignRequest};
 use futures_util::StreamExt;
-use hmac::{Hmac, Mac};
+use hmac::{Hmac, KeyInit, Mac};
 use serde::Deserialize;
 use sha2::Sha256;
 use std::{collections::BTreeMap, path::PathBuf, sync::Arc, time::Duration};

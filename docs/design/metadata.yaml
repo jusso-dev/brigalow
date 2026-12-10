@@ -1,0 +1,59 @@
+title: "Brigalow: Solution Design Document"
+running-title: "Brigalow Solution Design Document"
+kicker: "Solution Design Document"
+subtitle: "Self-Hosted Signing Control Plane (On-Premises & Microsoft Azure)"
+note: "End-to-end architecture, trust tiers, Azure Bicep and AKS hosting, RHEL 9 Podman Quadlet and VMware Tanzu on-premises deployments, STRIDE threat model, and operational verification"
+version: "1.0"
+date: "10-12-2026"
+status: "Draft for review"
+lang: en-AU
+toc-title: Contents
+control: |
+  ## Document control
+
+  | Item | Value |
+  |---|---|
+  | Document | Brigalow Solution Design Document |
+  | Version | 1.0 |
+  | Date | 10-12-2026 |
+  | Status | Draft for review |
+  | Owner | Brigalow platform engineering / security architecture (to be named) |
+  | Source | `docs/design/` in the `brigalow` repository; PDF and Word editions rebuilt with `tools/docs/build-doc.sh docs/design Brigalow-Solution-Design-Document` |
+  | Companion documents | `Brigalow-Deployment-Guide`, `Brigalow-Admin-SOPs`, `Brigalow-Developer-Guide` |
+
+  ## Version history
+
+  | Version | Date | Author | Change |
+  |---|---|---|---|
+  | 1.0 | 10-12-2026 | Brigalow engineering | Initial formal Solution Design Document covering Phases 0–9 implementation, two trust tiers, Microsoft Azure reference (Bicep VM + Artifact Signing) and enterprise AKS/Dedicated HSM pattern, on-premises hosting references (RHEL 9 Podman Quadlet, VMware vSphere with Tanzu TKG/TKGs, hardened Docker Compose), STRIDE threat model (T1–T21), audit checkpoints, disaster recovery, and 41 automated acceptance tests. |
+
+  ## Reviewers
+
+  | Name | Role | Date | Signature |
+  |---|---|---|---|
+  | *To be confirmed* | Enterprise / Security Architect | | |
+  | *To be confirmed* | Cyber Security Adviser (CISO Office) | | |
+  | *To be confirmed* | PKI / HSM Key Custodian Lead | | |
+  | *To be confirmed* | Azure / Cloud Platform Owner | | |
+  | *To be confirmed* | On-Premises Platform Lead (RHEL / VMware Tanzu) | | |
+
+  ## Approvers
+
+  | Name | Role | Date | Signature |
+  |---|---|---|---|
+  | *To be confirmed* | Product Owner | | |
+  | *To be confirmed* | Authorising Officer / System Owner | | |
+
+  ## Distribution
+
+  | Recipient | Purpose |
+  |---|---|
+  | CISO Office & Security Architecture | Threat model review, trust-tier sign-off, and authorisation planning |
+  | Azure Platform & Networking Teams | Subscription governance, Bicep deployment, Artifact Signing, and AKS/HSM planning |
+  | On-Premises Infrastructure Teams | RHEL 9 container hosts, VMware Tanzu clusters, PostgreSQL, and PKCS#11 HSM operations |
+  | Release Engineering & CI/CD Teams | `brig` CLI, PKCS#11 client module, and GitHub Actions / GitLab CI onboarding |
+  | Independent Security Assessor | Input to configuration review and vendor-HSM qualification |
+
+  ## Assurance and qualification boundary
+
+  This document describes the architecture implemented and verified in the `brigalow` repository at Version 1.0 (Phases 0–9, 41 automated acceptance test IDs passing locally and in hosted CI against PostgreSQL, SoftHSM2, local test OIDC IdP, local test RFC 3161 TSA, mock pre-sign gates, mock CSC v2, and mock Azure Artifact Signing). **Nothing in this repository has been deployed to production, enrolled with a real public CA, or qualified against a specific vendor hardware HSM.** Brigalow never claims public trust, FIPS 140 validation, Common Criteria certification, or agency endorsement. Organisations must commission an independent review and qualify their exact vendor HSM, identity provider, TLS ingress, and disaster-recovery procedure before production use.

@@ -85,7 +85,17 @@ brig sign --server https://signing.example.org \
   --org <org> --project <project> --policy release --format cms --output app.cms app.bin
 ```
 
-[deploy/azure/README.md](deploy/azure/README.md) has every step, including timestamps: Microsoft's TSA is HTTP only, so set the optional `tsaUrl` parameters for an HTTPS TSA you trust, or leave them unset and disable timestamps knowingly. The certificates last 72 hours.
+[deploy/azure/README.md](deploy/azure/README.md) has every step, including timestamps: Microsoft's TSA is HTTP only, so set the optional `tsaUrl` parameters for an HTTPS TSA you trust, or leave them unset and disable timestamps knowingly. The certificates last 72 hours. For a Private AKS + Dedicated HSM pattern in regulated Azure landing zones, see [deploy/azure/aks/](deploy/azure/aks/README.md).
+
+### On-premises hosting (RHEL 9 Podman Quadlet, VMware Tanzu, Docker Compose)
+
+Brigalow runs completely self-hosted — including air-gapped networks — with private keys confined to an operator PKCS#11 HSM:
+
+- **RHEL 9 containers (Podman Quadlet):** [`deploy/on-prem/rhel-podman/`](deploy/on-prem/rhel-podman/README.md) (`Containerfile.ubi9`, systemd Quadlet units, SELinux `:ro,Z`, `firewalld`, and `brigalow-preflight.py`).
+- **VMware vSphere with Tanzu (TKG / TKGs):** [`deploy/on-prem/vmware-tanzu/`](deploy/on-prem/vmware-tanzu/README.md) (`values-tanzu.yaml` overlay for `deploy/helm/brigalow`, Contour `HTTPProxy` with `retryPolicy.count: 0`, Antrea CNI `NetworkPolicy`, Pod Security Admission `restricted`, and one-shot `brigalow-admin` migration Job).
+- **Hardened Linux Docker Compose:** [`deploy/production/`](deploy/production/README.md) via `scripts/production.py`.
+
+Validate all on-premises and AKS templates offline with `python3 deploy/on-prem/test_on_prem.py`.
 
 ## Why
 
@@ -108,6 +118,11 @@ Brigalow's optional private CA supports self-hosted trust. Brigalow cannot act a
 
 | Doc | What's in it |
 | --- | --- |
+| [Brigalow Solution Design Document](docs/Brigalow-Solution-Design-Document.pdf) ([Word](docs/Brigalow-Solution-Design-Document.docx), [source](docs/design/)) | Branded multi-chapter architecture, Azure & on-prem hosting, STRIDE threat model, RAID log, and 8 draw.io diagrams |
+| [Brigalow Deployment Guide](docs/Brigalow-Deployment-Guide.pdf) ([Word](docs/Brigalow-Deployment-Guide.docx), [source](docs/admin/deployment-guide.md)) | Step-by-step hosting guide for Azure (Bicep VM & AKS), RHEL 9 Podman Quadlet, VMware Tanzu TKG, and Docker Compose |
+| [Brigalow Administrator SOPs](docs/Brigalow-Admin-SOPs.pdf) ([Word](docs/Brigalow-Admin-SOPs.docx), [source](docs/admin/admin-sops.md)) | 14 standard operating procedures covering custody, OIDC, Azure pinning, key rotation, audit checkpoints, CA, and DR |
+| [Brigalow Developer Guide](docs/Brigalow-Developer-Guide.pdf) ([Word](docs/Brigalow-Developer-Guide.docx), [source](docs/admin/developer-guide.md)) | Cargo workspace boundaries, acceptance harness, fuzzing, and branded doc/diagram rebuilds (`tools/docs/build-all.sh`) |
+| [Architecture Diagrams](docs/diagrams/drawio/export/) ([editable `.drawio`](docs/diagrams/drawio/brigalow-design.drawio), [artefact pack](docs/artefacts/register.md)) | 8 diagrams using real Microsoft Azure icons plus RHEL 9, VMware Tanzu, lifecycle, RBAC, and audit/DR topologies |
 | [docs/research/](docs/research/README.md) | Research on ten commercial signing products, with an evidence register and comparison |
 | [docs/product/scope.md](docs/product/scope.md) | Who it's for, trust tiers, scope and non-goals |
 | [docs/architecture.md](docs/architecture.md) | Components, request lifecycle, audit chain, identity, tenancy |

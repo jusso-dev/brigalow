@@ -1,0 +1,62 @@
+# VMware Tanzu Kubernetes Grid (TKG / TKGs) Helm values overlay for deploy/helm/brigalow.
+#
+# Usage:
+#   helm upgrade --install brigalow deploy/helm/brigalow \
+#     -n brigalow \
+#     -f deploy/on-prem/vmware-tanzu/values-tanzu.yaml \
+#     --set image=harbor.corp.internal/platform/brigalow-hsm@sha256:<64-hex> \
+#     --set existingSecret=brigalow-runtime-secret
+#
+# Rules enforced by the chart:
+#   - replicas MUST stay 1 (chart fails template render if != 1; strategy is Recreate).
+#   - image MUST be pinned by immutable @sha256:<64 hex> digest.
+#   - existingSecret MUST contain runtime credentials only (never brigalow_owner).
+#   - networkPolicy.egress MUST enumerate every allowed dependency CIDR/port.
+
+# Supplied at install time via --set or an operator-managed GitOps values file (no secrets).
+image: ""
+replicas: 1
+existingSecret: ""
+
+resources:
+  requests:
+    cpu: 500m
+    memory: 512Mi
+  limits:
+    cpu: "2"
+    memory: 1Gi
+
+networkPolicy:
+  # VMware Tanzu standard Contour / Envoy ingress package namespace and pod selector.
+  # Verify with: kubectl get pods -n tanzu-system-ingress --show-labels
+  ingressNamespace: tanzu-system-ingress
+  ingressPodLabels:
+    # Clear chart default ingress-nginx labels so Helm does not merge them.
+    app.kubernetes.io/name: null
+    app.kubernetes.io/component: null
+    app: envoy
+
+  # Replace RFC 5737 documentation CIDRs below with your internal VLAN CIDRs before deployment.
+  # Antrea CNI enforces these rules at the pod boundary.
+  egress:
+    # 1. On-premises PostgreSQL 16 (TLS verify-full)
+    - to:
+        - ipBlock:
+            cidr: 192.0.2.10/32
+      ports:
+        - protocol: TCP
+          port: 5432
+    # 2. Dedicated Network HSM (example: Thales Luna NTLS 1792; Entrust 9004; Utimaco 3001)
+    - to:
+        - ipBlock:
+            cidr: 192.0.2.20/32
+      ports:
+        - protocol: TCP
+          port: 1792
+    # 3. Corporate OIDC IdP, CI OIDC JWKS, HTTPS RFC 3161 TSA, and pre-sign webhook gates
+    - to:
+        - ipBlock:
+            cidr: 198.51.100.0/24
+      ports:
+        - protocol: TCP
+          port: 443

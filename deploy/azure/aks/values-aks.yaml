@@ -1,0 +1,62 @@
+# Azure Kubernetes Service (AKS) single-replica Helm overlay for deploy/helm/brigalow.
+#
+# Use this overlay when running Brigalow inside a private AKS cluster with an
+# operator-supplied PKCS#11 HSM (Azure Dedicated HSM or ExpressRoute-connected
+# on-premises HSM) and Azure Database for PostgreSQL Flexible Server.
+#
+# Usage:
+#   helm upgrade --install brigalow deploy/helm/brigalow \
+#     -n brigalow \
+#     -f deploy/azure/aks/values-aks.yaml \
+#     --set image=myacr.azurecr.io/brigalow-hsm@sha256:<64-hex> \
+#     --set existingSecret=brigalow-runtime-secret
+#
+# Note: For the Azure Artifact Signing backend, prefer the single-VM Bicep reference
+# in deploy/azure/main.bicep, which binds User-Assigned Managed Identity directly via IMDS.
+
+image: ""
+replicas: 1
+existingSecret: ""
+
+resources:
+  requests:
+    cpu: 500m
+    memory: 512Mi
+  limits:
+    cpu: "2"
+    memory: 1Gi
+
+networkPolicy:
+  # AKS Application Routing add-on (managed NGINX ingress) or Application Gateway for Containers.
+  # Verify with: kubectl get pods -n app-routing-system --show-labels
+  ingressNamespace: app-routing-system
+  ingressPodLabels:
+    # Clear chart default ingress-nginx labels so Helm does not merge them.
+    app.kubernetes.io/name: null
+    app.kubernetes.io/component: null
+    app: nginx
+
+  # Replace RFC 5737 / example VNet CIDRs with your actual private subnets before deployment.
+  # Requires Azure CNI Powered by Cilium or Azure Network Policy Manager (NPM).
+  egress:
+    # 1. Azure Database for PostgreSQL Flexible Server (delegated subnet)
+    - to:
+        - ipBlock:
+            cidr: 10.40.1.0/24
+      ports:
+        - protocol: TCP
+          port: 5432
+    # 2. Azure Dedicated HSM subnet or ExpressRoute on-prem HSM VLAN (example: Thales Luna NTLS 1792)
+    - to:
+        - ipBlock:
+            cidr: 10.40.3.0/24
+      ports:
+        - protocol: TCP
+          port: 1792
+    # 3. Microsoft Entra ID / GitHub Actions OIDC JWKS, optional HTTPS TSA, pre-sign gates (via Azure Firewall)
+    - to:
+        - ipBlock:
+            cidr: 10.40.4.0/24
+      ports:
+        - protocol: TCP
+          port: 443

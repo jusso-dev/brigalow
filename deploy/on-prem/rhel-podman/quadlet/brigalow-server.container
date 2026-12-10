@@ -1,0 +1,54 @@
+# Systemd Quadlet unit for brigalow-server on RHEL 9 (Podman 4.4+).
+# Install to /etc/containers/systemd/brigalow-server.container (system) or
+# ~/.config/containers/systemd/ (rootless, adjust UID mapping accordingly).
+#
+# Run deploy/on-prem/rhel-podman/brigalow-preflight.py before systemctl start.
+# Never store secrets in this unit file; place 0600 secret files in /run/brigalow/config.
+
+[Unit]
+Description=Brigalow signing control plane (single-instance production)
+Documentation=https://github.com/jusso-dev/brigalow
+After=network-online.target brigalow-control-plane-network.service
+Wants=network-online.target
+Requires=brigalow-control-plane-network.service
+
+[Container]
+ContainerName=brigalow-server
+# Operator MUST pin an immutable sha256 digest containing their reviewed vendor PKCS#11 module.
+Image=registry.internal/brigalow-hsm@sha256:REPLACE_WITH_REVIEWED_64_HEX_DIGEST
+User=10001:10001
+Network=brigalow-control-plane.network
+NetworkAlias=server
+
+# No published HTTP port: only brigalow-proxy reaches port 8080 over the Podman network.
+Environment=BRIGALOW_MODE=production
+Environment=BRIGALOW_BIND=0.0.0.0:8080
+Environment=BRIGALOW_CONFIG=/run/brigalow/config.toml
+Environment=BRIGALOW_IDENTITY_FILE=/run/brigalow/identity.json
+
+# Mount operator-provisioned 0700 directory (owned by UID 10001, containing 0600 regular files).
+# :ro,Z applies a private SELinux MCS label on RHEL 9 Enforcing hosts.
+Volume=/run/brigalow/config:/run/brigalow:ro,Z
+# Optional: mount vendor HSM client non-secret config or local daemon socket read-only/explicitly.
+# Volume=/etc/Chrystoki.conf:/etc/Chrystoki.conf:ro,Z
+
+ReadOnly=true
+Tmpfs=/tmp:rw,noexec,nosuid,size=16m,uid=10001,gid=10001,mode=0700
+DropCapability=ALL
+NoNewPrivileges=true
+PidsLimit=128
+PodmanArgs=--memory=1g --cpus=2
+
+HealthCmd=/usr/local/bin/brigalow-server --healthcheck
+HealthInterval=10s
+HealthTimeout=8s
+HealthStartPeriod=10s
+HealthRetries=3
+
+[Service]
+Restart=on-failure
+RestartSec=5s
+TimeoutStopSec=40
+
+[Install]
+WantedBy=multi-user.target

@@ -1,0 +1,13 @@
+[Unit]
+Description=Brigalow isolated internal Podman network
+
+[Network]
+NetworkName=brigalow-control-plane
+# The server container receives ingress only from the TLS proxy on this network.
+# Outbound egress to Postgres, OIDC IdP, Network HSM, and TSA uses host routing
+# constrained by firewalld egress rules; set Internal=true only when all
+# dependencies are reachable via host-local sockets or dedicated dual-homed routing.
+DisableDNS=false
+
+[Install]
+WantedBy=multi-user.target

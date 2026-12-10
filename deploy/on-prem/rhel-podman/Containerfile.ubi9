@@ -1,0 +1,76 @@
+# RHEL 9 UBI-based operator HSM extension pattern for Brigalow.
+#
+# This Containerfile layers an operator-licensed vendor PKCS#11 HSM client
+# library onto a digest-pinned Brigalow production image (or copies the
+# compiled binaries onto a digest-pinned Red Hat UBI 9 Minimal base when
+# Red Hat container catalog compliance is required).
+#
+# Rules enforced:
+#   - Base images MUST be pinned by immutable @sha256: digest.
+#   - No compiler, no curl, no SoftHSM2, no software key fallback.
+#   - Runs non-root as UID/GID 10001 with read-only root filesystem.
+#   - HSM PINs and DB passwords NEVER enter the image; mount as 0600 files at /run/brigalow.
+#
+# Example build (supply reviewed digests and vendor PKCS#11 package path):
+#   podman build \
+#     --build-arg BRIGALOW_BASE_IMAGE=registry.internal/brigalow@sha256:<64-hex> \
+#     --build-arg UBI9_MINIMAL_IMAGE=registry.access.redhat.com/ubi9/ubi-minimal@sha256:<64-hex> \
+#     -f deploy/on-prem/rhel-podman/Containerfile.ubi9 \
+#     -t registry.internal/brigalow-hsm:v1-ubi9 \
+#     .
+
+ARG BRIGALOW_BASE_IMAGE=registry.internal/brigalow@sha256:REPLACE_WITH_REVIEWED_64_HEX_DIGEST
+ARG UBI9_MINIMAL_IMAGE=registry.access.redhat.com/ubi9/ubi-minimal@sha256:REPLACE_WITH_REVIEWED_64_HEX_DIGEST
+
+FROM ${BRIGALOW_BASE_IMAGE} AS brigalow-bins
+
+FROM ${UBI9_MINIMAL_IMAGE} AS production-rhel
+
+# Install only CA certificates and minimal runtime shared libraries required by
+# the Brigalow binaries and your vendor PKCS#11 module. Never install SoftHSM2
+# or build toolchains in a production image.
+RUN microdnf update -y \
+    && microdnf install -y --nodocs ca-certificates \
+    && microdnf clean all \
+    && rm -rf /var/cache/yum /var/cache/dnf
+
+# Copy operator-reviewed Brigalow binaries and licence from the pinned upstream image.
+COPY --from=brigalow-bins \
+    /usr/local/bin/brigalow-server \
+    /usr/local/bin/brigalow-admin \
+    /usr/local/bin/brigalow-audit \
+    /usr/local/bin/brigalow-ca \
+    /usr/local/bin/brig \
+    /usr/local/bin/
+COPY --from=brigalow-bins /usr/share/doc/brigalow/LICENSE /usr/share/doc/brigalow/LICENSE
+
+# --- Vendor PKCS#11 HSM client layer (operator-supplied) ---
+# Place your licensed, reviewed vendor PKCS#11 client RPM or tarball in your
+# private build context (outside the Brigalow git repository) and install it here.
+# Examples:
+#   Thales Luna:     /usr/safenet/lunaclient/lib/libCryptoki2_64.so
+#   Entrust nShield: /opt/nfast/toolkits/pkcs11/libcknfast.so
+#   Utimaco:         /opt/utimaco/lib/libcs_pkcs11_R3.so
+#   YubiHSM 2:       /usr/lib64/pkcs11/yubihsm_pkcs11.so
+#
+# Ensure the vendor client's non-secret configuration directory is readable by
+# UID 10001 and requires no runtime writes to the root filesystem.
+# COPY vendor-hsm/ /opt/hsm/
+
+# Create fixed non-root account matching the upstream Brigalow UID/GID contract.
+RUN mkdir -p /run/brigalow /tmp \
+    && chown 10001:10001 /run/brigalow /tmp \
+    && chmod 0700 /run/brigalow
+
+USER 10001:10001
+ENV BRIGALOW_MODE=production \
+    BRIGALOW_BIND=0.0.0.0:8080 \
+    BRIGALOW_CONFIG=/run/brigalow/config.toml \
+    BRIGALOW_IDENTITY_FILE=/run/brigalow/identity.json
+
+EXPOSE 8080
+
+HEALTHCHECK --interval=10s --timeout=8s --start-period=10s --retries=3 \
+    CMD ["/usr/local/bin/brigalow-server", "--healthcheck"]
+
+ENTRYPOINT ["/usr/local/bin/brigalow-server"]

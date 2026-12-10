@@ -1,0 +1,14 @@
+# Hardened namespace for Brigalow on VMware Tanzu (TKG / TKGs) enforcing
+# Kubernetes Pod Security Admission "restricted" profile.
+apiVersion: v1
+kind: Namespace
+metadata:
+  name: brigalow
+  labels:
+    pod-security.kubernetes.io/enforce: restricted
+    pod-security.kubernetes.io/enforce-version: latest
+    pod-security.kubernetes.io/audit: restricted
+    pod-security.kubernetes.io/audit-version: latest
+    pod-security.kubernetes.io/warn: restricted
+    pod-security.kubernetes.io/warn-version: latest
+    app.kubernetes.io/part-of: brigalow-signing

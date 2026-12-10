@@ -1,0 +1,83 @@
+# Separate one-shot owner migration Job for VMware Tanzu (and AKS / Kubernetes).
+# Run ONLY during controlled maintenance windows while the brigalow Deployment is scaled to 0.
+# Uses a dedicated short-lived owner Secret (brigalow-owner-migrate-secret) that is NEVER
+# referenced by the runtime Deployment and MUST be deleted immediately after migration.
+apiVersion: batch/v1
+kind: Job
+metadata:
+  name: brigalow-admin-migrate
+  namespace: brigalow
+  labels:
+    app.kubernetes.io/name: brigalow-admin
+    app.kubernetes.io/component: migration
+spec:
+  backoffLimit: 0
+  ttlSecondsAfterFinished: 600
+  template:
+    metadata:
+      labels:
+        app.kubernetes.io/name: brigalow-admin
+        app.kubernetes.io/component: migration
+    spec:
+      restartPolicy: Never
+      automountServiceAccountToken: false
+      securityContext:
+        runAsNonRoot: true
+        runAsUser: 10001
+        runAsGroup: 10001
+        fsGroup: 10001
+        seccompProfile:
+          type: RuntimeDefault
+      initContainers:
+        - name: private-admin-config
+          image: harbor.corp.internal/platform/brigalow-hsm@sha256:REPLACE_WITH_REVIEWED_64_HEX_DIGEST
+          command: ["sh", "-ec", "umask 077; cp -L /input/* /output/; chmod 0600 /output/*"]
+          securityContext:
+            readOnlyRootFilesystem: true
+            allowPrivilegeEscalation: false
+            capabilities:
+              drop: ["ALL"]
+          volumeMounts:
+            - name: owner-secret-input
+              mountPath: /input
+              readOnly: true
+            - name: admin-config
+              mountPath: /output
+      containers:
+        - name: migrate
+          image: harbor.corp.internal/platform/brigalow-hsm@sha256:REPLACE_WITH_REVIEWED_64_HEX_DIGEST
+          command: ["/usr/local/bin/brigalow-admin", "migrate"]
+          env:
+            - name: BRIGALOW_CONFIG
+              value: /run/admin/admin.toml
+          securityContext:
+            readOnlyRootFilesystem: true
+            allowPrivilegeEscalation: false
+            capabilities:
+              drop: ["ALL"]
+          resources:
+            requests:
+              cpu: 100m
+              memory: 128Mi
+            limits:
+              cpu: 500m
+              memory: 256Mi
+          volumeMounts:
+            - name: admin-config
+              mountPath: /run/admin
+              readOnly: true
+            - name: tmp
+              mountPath: /tmp
+      volumes:
+        - name: tmp
+          emptyDir:
+            medium: Memory
+            sizeLimit: 16Mi
+        - name: admin-config
+          emptyDir:
+            medium: Memory
+            sizeLimit: 4Mi
+        - name: owner-secret-input
+          secret:
+            secretName: brigalow-owner-migrate-secret
+            defaultMode: 0440

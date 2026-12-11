@@ -37,7 +37,7 @@ base64 = "0.22"
 rand = "0.10"
 subtle = "2"
 reqwest = { version = "0.12", default-features = false, features = ["rustls-tls", "json", "stream"] }
-jsonwebtoken = { version = "11.1", default-features = false, features = ["aws_lc_rs"] }
+jsonwebtoken = { version = "12.0", default-features = false, features = ["aws_lc_rs"] }
 # Same AWS-LC library already used by jsonwebtoken; AEAD for pending-login state only.
 aws-lc-rs = { version = "1.19", default-features = false, features = ["aws-lc-sys", "alloc"] }
 askama = { version = "0.16.1", default-features = false, features = ["derive", "std"] }

@@ -282,7 +282,7 @@ dependencies = [
 name = "brigalow-crypto"
 version = "0.0.1"
 dependencies = [
- "base64 0.22.1",
+ "base64 0.23.1",
  "brigalow-core",
  "cmpv2",
  "cms",
@@ -344,7 +344,7 @@ dependencies = [
  "askama",
  "aws-lc-rs",
  "axum",
- "base64 0.22.1",
+ "base64 0.23.1",
  "brigalow-core",
  "brigalow-crypto",
  "brigalow-postgres",

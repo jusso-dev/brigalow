@@ -1,7 +1,7 @@
-FROM golang:1.27-bookworm@sha256:d4287285014a0f2664e06158c254c19ac707abbdc2120e66cf6a5b6b6d29ed8f AS cosign
+FROM golang:1.27-bookworm@sha256:d545147393d9f53226bb60624f0f53a6173493c9d3eb456ec800e15b9152036e AS cosign
 RUN go install -tags=pkcs11key github.com/sigstore/cosign/v2/cmd/cosign@v2.6.0
 
-FROM rust:1-bookworm@sha256:e8e9a26557403bec5a37ba8b0c3f57ec0992f984ade7dee820071ab418a86b85 AS tools-base
+FROM rust:1-bookworm@sha256:ee8a3230f0354f37138a93947f3e75893448215e160623e125340aa2da114b1d AS tools-base
 RUN apt-get update && apt-get install -y --no-install-recommends \
     python3 openssl opensc softhsm2 osslsigncode libengine-pkcs11-openssl \
     gnupg gnupg-pkcs11-scd default-jre-headless gcc-mingw-w64-x86-64 curl ca-certificates \

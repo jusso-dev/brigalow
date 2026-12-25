@@ -37,28 +37,6 @@ pub fn request(signature: &[u8]) -> Result<TimeStampReq> {
 fn nonce(bytes: &[u8]) -> Result<Int> {
     Ok(Uint::new(bytes).map_err(|_| Error::Certificate)?.into())
 }
-#[cfg(test)]
-mod tests {
-    use super::*;
-    #[test]
-    fn nonce_is_canonical_positive_at_every_leading_byte_boundary() {
-        for first in 0..=255 {
-            for second in [0, 1, 127, 128, 255] {
-                let mut bytes = [0u8; 16];
-                bytes[0] = first;
-                bytes[1] = second;
-                bytes[15] = 1;
-                let n = nonce(&bytes).unwrap();
-                let encoded = n.to_der().unwrap();
-                assert_eq!(Int::from_der(&encoded).unwrap(), n);
-                assert_eq!(
-                    Uint::from_der(&encoded).unwrap(),
-                    Uint::new(&bytes).unwrap()
-                );
-            }
-        }
-    }
-}
 /// Only the configured signer is accepted. Token-supplied certificates cannot select trust.
 pub fn verify(
     response: &[u8],
@@ -284,4 +262,27 @@ pub fn token_info(token: &[u8]) -> Result<TstInfo> {
         .decode_as()
         .map_err(|_| Error::Certificate)?;
     TstInfo::from_der(content.as_bytes()).map_err(|_| Error::Certificate)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    #[test]
+    fn nonce_is_canonical_positive_at_every_leading_byte_boundary() {
+        for first in 0..=255 {
+            for second in [0, 1, 127, 128, 255] {
+                let mut bytes = [0u8; 16];
+                bytes[0] = first;
+                bytes[1] = second;
+                bytes[15] = 1;
+                let n = nonce(&bytes).unwrap();
+                let encoded = n.to_der().unwrap();
+                assert_eq!(Int::from_der(&encoded).unwrap(), n);
+                assert_eq!(
+                    Uint::from_der(&encoded).unwrap(),
+                    Uint::new(&bytes).unwrap()
+                );
+            }
+        }
+    }
 }
